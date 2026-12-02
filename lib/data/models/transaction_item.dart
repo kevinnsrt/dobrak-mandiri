@@ -44,19 +44,25 @@ class TransactionItem {
   factory TransactionItem.fromJson(Map<String, dynamic> json) {
     final prod = json['produk'] is Map<String, dynamic>
         ? json['produk'] as Map<String, dynamic>
-        : null;
+        : (json['barang'] is Map<String, dynamic>
+            ? json['barang'] as Map<String, dynamic>
+            : (json['product'] is Map<String, dynamic>
+                ? json['product'] as Map<String, dynamic>
+                : null));
 
-    final productId = (json['id_produk'] as num?)?.toInt() ??
-        (prod?['id_produk'] as num?)?.toInt() ??
-        (prod?['id'] as num?)?.toInt() ??
-        0;
+    final productId = _parseInt(
+      json['id_produk'] ?? prod?['id_produk'] ?? prod?['id'],
+      fallback: 0,
+    );
 
     final sku = json['kode_sku']?.toString() ??
         prod?['kode_sku']?.toString() ??
+        prod?['sku']?.toString() ??
         '';
 
     final productName = prod?['nama_produk']?.toString() ??
         prod?['nama']?.toString() ??
+        prod?['name']?.toString() ??
         json['nama_produk']?.toString() ??
         json['nama']?.toString() ??
         json['name']?.toString() ??
@@ -66,23 +72,34 @@ class TransactionItem {
         prod?['satuan']?.toString() ??
         'Unit';
 
-    final qty = (json['jumlah'] as num?)?.toInt() ??
-        (json['kuantitas'] as num?)?.toInt() ??
-        (json['qty'] as num?)?.toInt() ??
-        1;
+    final qty = _parseInt(
+      json['jumlah'] ?? json['kuantitas'] ?? json['qty'],
+      fallback: 1,
+    );
 
     final safeQty = qty <= 0 ? 1 : qty;
 
-    final unitPrice = (json['harga'] as num?)?.toDouble() ??
-        (json['harga_satuan'] as num?)?.toDouble() ??
-        (prod?['harga'] as num?)?.toDouble() ??
-        (json['subtotal'] as num?)?.toDouble() ??
-        0.0;
+    final rawSubtotal = _parseDouble(json['subtotal']);
+    final unitPrice = _parseDouble(
+          json['harga'] ??
+              json['harga_satuan'] ??
+              json['harga_jual'] ??
+              prod?['harga'] ??
+              prod?['harga_jual'],
+        ) ??
+        (rawSubtotal != null ? rawSubtotal / safeQty : 0.0);
 
-    final discountType = DiscountType.fromString(json['jenis_diskon']?.toString());
-    final discountValue = (json['nilai_diskon'] as num?)?.toDouble() ?? 0.0;
-    final discountAmount = (json['diskon'] as num?)?.toDouble() ??
-        (json['diskon_item'] as num?)?.toDouble() ??
+    final discountType = DiscountType.fromString(
+      json['jenis_diskon']?.toString() ?? json['discount_type']?.toString(),
+    );
+    final discountValue =
+        _parseDouble(json['nilai_diskon'] ?? json['discount_value']) ?? 0.0;
+    final discountAmount = _parseDouble(
+          json['diskon'] ??
+              json['diskon_item'] ??
+              json['potongan'] ??
+              json['discount'],
+        ) ??
         0.0;
 
     return TransactionItem(
@@ -96,6 +113,20 @@ class TransactionItem {
       discountValue: discountValue,
       discountAmount: discountAmount,
     );
+  }
+
+  static int _parseInt(dynamic val, {int fallback = 0}) {
+    if (val is int) return val;
+    if (val is num) return val.toInt();
+    if (val is String) return int.tryParse(val.trim()) ?? fallback;
+    return fallback;
+  }
+
+  static double? _parseDouble(dynamic val) {
+    if (val is double) return val;
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val.trim());
+    return null;
   }
 
   Map<String, dynamic> toJson() {

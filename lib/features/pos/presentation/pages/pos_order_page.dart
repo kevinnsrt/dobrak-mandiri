@@ -51,13 +51,14 @@ class _PosOrderPageState extends State<PosOrderPage> {
 
   List<Product> _filterProducts(List<Product> products) {
     final query = _searchQuery.toLowerCase().trim();
+    final selectedCatNormalized = _selectedCategory.trim().toLowerCase();
     return products.where((p) {
       final matchesSearch = query.isEmpty ||
           p.name.toLowerCase().contains(query) ||
           p.sku.toLowerCase().contains(query) ||
           p.category.toLowerCase().contains(query);
-      final matchesCat =
-          _selectedCategory == 'Semua' || p.category == _selectedCategory;
+      final matchesCat = selectedCatNormalized == 'semua' ||
+          p.category.trim().toLowerCase() == selectedCatNormalized;
       return matchesSearch && matchesCat;
     }).toList();
   }
@@ -66,12 +67,15 @@ class _PosOrderPageState extends State<PosOrderPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.8,
+      builder: (sheetContext) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.92,
+        ),
         child: CartSummaryPanel(
           isBottomSheet: true,
           onProceedCheckout: () {
@@ -109,6 +113,11 @@ class _PosOrderPageState extends State<PosOrderPage> {
     final inventory = context.watch<InventoryProvider>();
     final pos = context.watch<PosProvider>();
     final categories = _buildCategories(inventory.products);
+    if (!categories.any(
+      (c) => c.trim().toLowerCase() == _selectedCategory.trim().toLowerCase(),
+    )) {
+      _selectedCategory = 'Semua';
+    }
     final filteredProducts = _filterProducts(inventory.products);
 
     return Scaffold(
@@ -144,51 +153,50 @@ class _PosOrderPageState extends State<PosOrderPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isWide = constraints.maxWidth >= 820;
+            final isShortLandscape = constraints.maxHeight < 480;
 
-            final catalogColumn = Column(
-              children: [
-                if (inventory.isOfflineFallback && inventory.statusMessage != null)
-                  StatusBanner(
-                    message: inventory.statusMessage!,
-                    isOfflineMode: true,
-                    onRetry: () => inventory.loadProducts(),
-                  ),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  color: Colors.white,
-                  child: Column(
-                    children: [
-                      TextField(
-                        controller: _searchController,
-                        onChanged: (val) => setState(() => _searchQuery = val),
-                        decoration: InputDecoration(
-                          hintText: 'Cari nama bahan bangunan atau kode SKU...',
-                          prefixIcon: const Icon(
-                            Icons.search,
-                            color: AppTheme.primaryGreen,
-                          ),
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                )
-                              : null,
+            final headerWidgets = [
+              if (inventory.isOfflineFallback && inventory.statusMessage != null)
+                StatusBanner(
+                  message: inventory.statusMessage!,
+                  isOfflineMode: true,
+                  onRetry: () => inventory.loadProducts(),
+                ),
+              Container(
+                padding: EdgeInsets.all(isShortLandscape ? 10 : 14),
+                color: Colors.white,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama bahan bangunan atau kode SKU...',
+                        prefixIcon: const Icon(
+                          Icons.search,
+                          color: AppTheme.primaryGreen,
                         ),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              )
+                            : null,
                       ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 38,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: categories.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
-                          itemBuilder: (context, index) {
-                            final category = categories[index];
-                            final selected = category == _selectedCategory;
-                            return ChoiceChip(
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: categories.map((category) {
+                          final selected = category == _selectedCategory;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
                               label: Text(category),
                               selected: selected,
                               selectedColor: AppTheme.primaryGreen,
@@ -203,66 +211,141 @@ class _PosOrderPageState extends State<PosOrderPage> {
                               onSelected: (_) {
                                 setState(() => _selectedCategory = category);
                               },
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        }).toList(),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+              ),
+            ];
+
+            final catalogColumn = Column(
+              children: [
+                if (!isShortLandscape) ...headerWidgets,
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: inventory.loadProducts,
-                    child: inventory.isLoading
-                        ? const Center(child: CircularProgressIndicator())
-                        : filteredProducts.isEmpty
-                            ? ListView(
-                                children: const [
-                                  SizedBox(height: 80),
-                                  Icon(
-                                    Icons.inventory_2_outlined,
-                                    size: 56,
-                                    color: Colors.grey,
+                    child: isShortLandscape
+                        ? CustomScrollView(
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: Column(children: headerWidgets),
+                              ),
+                              if (inventory.isLoading)
+                                const SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
                                   ),
-                                  SizedBox(height: 12),
-                                  Center(
-                                    child: Text(
-                                      'Barang tidak ditemukan',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
+                                )
+                              else if (filteredProducts.isEmpty)
+                                const SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(height: 32),
+                                      Icon(
+                                        Icons.inventory_2_outlined,
+                                        size: 56,
                                         color: Colors.grey,
                                       ),
-                                    ),
+                                      SizedBox(height: 12),
+                                      Text(
+                                        'Barang tidak ditemukan',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.grey,
+                                        ),
+                                      ),
+                                      SizedBox(height: 32),
+                                    ],
                                   ),
-                                ],
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.all(14),
-                                itemCount: filteredProducts.length,
-                                itemBuilder: (context, index) {
-                                  final product = filteredProducts[index];
-                                  final cartItem =
-                                      pos.cartItemForProduct(product.id);
-                                  return ProductCatalogCard(
-                                    product: product,
-                                    cartItem: cartItem,
-                                    onAdd: () => _handleAddProduct(product),
-                                    onDecrease: () =>
-                                        pos.decreaseItem(product.id),
-                                    onEditQtyAndDiscount: () {
-                                      if (cartItem != null) {
-                                        showDialog<void>(
-                                          context: context,
-                                          builder: (_) => ItemDiscountDialog(
-                                            cartItem: cartItem,
-                                          ),
-                                        );
-                                      }
+                                )
+                              else
+                                SliverPadding(
+                                  padding: const EdgeInsets.all(14),
+                                  sliver: SliverList.builder(
+                                    itemCount: filteredProducts.length,
+                                    itemBuilder: (context, index) {
+                                      final product = filteredProducts[index];
+                                      final cartItem =
+                                          pos.cartItemForProduct(product.id);
+                                      return ProductCatalogCard(
+                                        product: product,
+                                        cartItem: cartItem,
+                                        onAdd: () => _handleAddProduct(product),
+                                        onDecrease: () =>
+                                            pos.decreaseItem(product.id),
+                                        onEditQtyAndDiscount: () {
+                                          if (cartItem != null) {
+                                            showDialog<void>(
+                                              context: context,
+                                              builder: (_) => ItemDiscountDialog(
+                                                cartItem: cartItem,
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      );
                                     },
-                                  );
-                                },
-                              ),
+                                  ),
+                                ),
+                            ],
+                          )
+                        : inventory.isLoading
+                            ? const Center(child: CircularProgressIndicator())
+                            : filteredProducts.isEmpty
+                                ? ListView(
+                                    children: const [
+                                      SizedBox(height: 80),
+                                      Icon(
+                                        Icons.inventory_2_outlined,
+                                        size: 56,
+                                        color: Colors.grey,
+                                      ),
+                                      SizedBox(height: 12),
+                                      Center(
+                                        child: Text(
+                                          'Barang tidak ditemukan',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.grey,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : ListView.builder(
+                                    padding: const EdgeInsets.all(14),
+                                    itemCount: filteredProducts.length,
+                                    itemBuilder: (context, index) {
+                                      final product = filteredProducts[index];
+                                      final cartItem =
+                                          pos.cartItemForProduct(product.id);
+                                      return ProductCatalogCard(
+                                        product: product,
+                                        cartItem: cartItem,
+                                        onAdd: () => _handleAddProduct(product),
+                                        onDecrease: () =>
+                                            pos.decreaseItem(product.id),
+                                        onEditQtyAndDiscount: () {
+                                          if (cartItem != null) {
+                                            showDialog<void>(
+                                              context: context,
+                                              builder: (_) => ItemDiscountDialog(
+                                                cartItem: cartItem,
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      );
+                                    },
+                                  ),
                   ),
                 ),
                 if (!isWide && !pos.isCartEmpty)
@@ -271,6 +354,7 @@ class _PosOrderPageState extends State<PosOrderPage> {
                     grandTotal: pos.grandTotal,
                     totalDiscount:
                         pos.totalItemDiscount + pos.globalDiscountAmount,
+                    isCompact: isShortLandscape,
                     onOpenDetails: _openCartSheet,
                     onCheckout: _openPaymentDialog,
                   ),
@@ -307,6 +391,7 @@ class _MobileCartFooter extends StatelessWidget {
     required this.totalDiscount,
     required this.onOpenDetails,
     required this.onCheckout,
+    this.isCompact = false,
   });
 
   final int totalItems;
@@ -314,11 +399,15 @@ class _MobileCartFooter extends StatelessWidget {
   final double totalDiscount;
   final VoidCallback onOpenDetails;
   final VoidCallback onCheckout;
+  final bool isCompact;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: isCompact ? 8 : 12,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -338,60 +427,80 @@ class _MobileCartFooter extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Badge(
-                      label: Text('$totalItems'),
-                      backgroundColor: AppTheme.primaryGreen,
-                      child: const Icon(Icons.shopping_bag_outlined),
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Total ($totalItems Item)'
-                          '${totalDiscount > 0 ? ' • Hemat ${CurrencyFormatter.formatCompact(totalDiscount)}' : ''}',
-                          style: const TextStyle(fontSize: 12, color: Colors.grey),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Badge(
+                        label: Text('$totalItems'),
+                        backgroundColor: AppTheme.primaryGreen,
+                        child: const Icon(Icons.shopping_bag_outlined),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Total ($totalItems Item)'
+                              '${totalDiscount > 0 ? ' • Hemat ${CurrencyFormatter.formatCompact(totalDiscount)}' : ''}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
+                            ),
+                            Text(
+                              CurrencyFormatter.formatRupiah(grandTotal),
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.primaryGreen,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          CurrencyFormatter.formatRupiah(grandTotal),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Keranjang & Diskon',
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.primaryGreen,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-                const Row(
-                  children: [
-                    Text(
-                      'Keranjang & Diskon',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                      ),
+                      Icon(
+                        Icons.keyboard_arrow_up,
                         color: AppTheme.primaryGreen,
                       ),
-                    ),
-                    Icon(Icons.keyboard_arrow_up, color: AppTheme.primaryGreen),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: isCompact ? 6 : 10),
           SizedBox(
             width: double.infinity,
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: onCheckout,
-              icon: const Icon(Icons.payments_outlined),
-              label: Text(
-                'PROSES BAYAR (${CurrencyFormatter.formatRupiah(grandTotal)})',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: isCompact ? 44 : 50),
+              child: ElevatedButton.icon(
+                onPressed: onCheckout,
+                icon: const Icon(Icons.payments_outlined),
+                label: Text(
+                  'PROSES BAYAR (${CurrencyFormatter.formatRupiah(grandTotal)})',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ),

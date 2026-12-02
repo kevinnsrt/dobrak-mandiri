@@ -29,44 +29,49 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
   void _openStockInChooser() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Pilih Jenis Barang Masuk',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 14),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(sheetContext);
-                showDialog<void>(
-                  context: context,
-                  builder: (_) => const StockAdjustmentDialog(isStockIn: true),
-                );
-              },
-              icon: const Icon(Icons.add_circle_outline),
-              label: const Text('Restock Barang yang Sudah Ada'),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.pop(sheetContext);
-                showDialog<void>(
-                  context: context,
-                  builder: (_) => const ProductFormDialog(),
-                );
-              },
-              icon: const Icon(Icons.new_label_outlined),
-              label: const Text('Daftarkan Produk Baru'),
-            ),
-          ],
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Pilih Jenis Barang Masuk',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => const StockAdjustmentDialog(isStockIn: true),
+                  );
+                },
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('Restock Barang yang Sudah Ada'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => const ProductFormDialog(),
+                  );
+                },
+                icon: const Icon(Icons.new_label_outlined),
+                label: const Text('Daftarkan Produk Baru'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -86,6 +91,7 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -94,68 +100,72 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
         minChildSize: 0.4,
         maxChildSize: 0.85,
         expand: false,
-        builder: (_, controller) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Distribusi Kategori Barang',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const Text(
-                'Ringkasan SKU & jumlah unit per kategori di gudang',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-              const Divider(height: 22),
-              Expanded(
-                child: categories.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Belum ada data kategori produk.',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      )
-                    : ListView.builder(
-                        controller: controller,
-                        itemCount: categories.length,
-                        itemBuilder: (_, idx) {
-                          final cat = categories[idx];
-                          final skuCount = skuPerCategory[cat] ?? 0;
-                          final unitCount = unitsPerCategory[cat] ?? 0;
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const CircleAvatar(
-                              backgroundColor: AppTheme.lightGreenBg,
-                              child: Icon(
-                                Icons.category,
-                                color: AppTheme.primaryGreen,
-                              ),
-                            ),
-                            title: Text(
-                              cat,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: Text('$skuCount SKU terdaftar'),
-                            trailing: Text(
-                              '$unitCount Unit',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.primaryGreen,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(sheetContext),
-                  child: const Text('TUTUP'),
+        builder: (_, controller) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Distribusi Kategori Barang',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
-              ),
-            ],
+                const Text(
+                  'Ringkasan SKU & jumlah unit per kategori di gudang',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                const Divider(height: 22),
+                Expanded(
+                  child: categories.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Belum ada data kategori produk.',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: controller,
+                          itemCount: categories.length,
+                          itemBuilder: (_, idx) {
+                            final cat = categories[idx];
+                            final skuCount = skuPerCategory[cat] ?? 0;
+                            final unitCount = unitsPerCategory[cat] ?? 0;
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const CircleAvatar(
+                                backgroundColor: AppTheme.lightGreenBg,
+                                child: Icon(
+                                  Icons.category,
+                                  color: AppTheme.primaryGreen,
+                                ),
+                              ),
+                              title: Text(
+                                cat,
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Text('$skuCount SKU terdaftar'),
+                              trailing: Text(
+                                '$unitCount Unit',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.primaryGreen,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: const Text('TUTUP'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -259,23 +269,24 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
                       ),
                       const Divider(height: 24),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
-                          InkWell(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const InventoryListPage(
-                                    initialStatusFilter: 'Stok Menipis',
+                          Expanded(
+                            child: InkWell(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const InventoryListPage(
+                                      initialStatusFilter: 'Stok Menipis',
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                            child: _MetricTile(
-                              'Stok Menipis',
-                              '${inventory.lowStockCount} Item',
-                              AppTheme.warningOrange,
+                                );
+                              },
+                              child: _MetricTile(
+                                'Stok Menipis',
+                                '${inventory.lowStockCount} Item',
+                                AppTheme.warningOrange,
+                              ),
                             ),
                           ),
                           Container(
@@ -283,21 +294,23 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
                             width: 1,
                             color: Colors.grey.shade300,
                           ),
-                          InkWell(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const InventoryListPage(
-                                    initialStatusFilter: 'Stok Habis',
+                          Expanded(
+                            child: InkWell(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const InventoryListPage(
+                                      initialStatusFilter: 'Stok Habis',
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                            child: _MetricTile(
-                              'Stok Habis',
-                              '${inventory.outOfStockCount} Item',
-                              Colors.red.shade700,
+                                );
+                              },
+                              child: _MetricTile(
+                                'Stok Habis',
+                                '${inventory.outOfStockCount} Item',
+                                Colors.red.shade700,
+                              ),
                             ),
                           ),
                         ],
@@ -315,15 +328,8 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount:
-                      MediaQuery.sizeOf(context).width >= 700 ? 4 : 2,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                  childAspectRatio: 1.1,
-                  children: [
+                ResponsiveMenuGrid(
+                  items: [
                     DashboardMenuCard(
                       title: 'Daftar Barang',
                       subtitle: 'Cari, edit & cek stok',
@@ -371,12 +377,14 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Peringatan Stok Menipis & Habis',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey.shade800,
+                    Expanded(
+                      child: Text(
+                        'Peringatan Stok Menipis & Habis',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey.shade800,
+                        ),
                       ),
                     ),
                     TextButton(

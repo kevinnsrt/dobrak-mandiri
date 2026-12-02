@@ -46,8 +46,6 @@ class DashboardMenuCard extends StatelessWidget {
                 const SizedBox(height: 14),
                 Text(
                   title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -57,8 +55,6 @@ class DashboardMenuCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     color: Colors.grey.shade700,
@@ -84,9 +80,17 @@ class ResponsiveMenuGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scaled14 = MediaQuery.textScalerOf(context).scale(14);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 680 ? 4 : 2;
+        final int columns;
+        if (constraints.maxWidth >= 760 && scaled14 < 22) {
+          columns = 4;
+        } else if (constraints.maxWidth < 300 && scaled14 >= 22) {
+          columns = 1;
+        } else {
+          columns = 2;
+        }
         final rows = <Widget>[];
 
         for (var i = 0; i < items.length; i += columns) {

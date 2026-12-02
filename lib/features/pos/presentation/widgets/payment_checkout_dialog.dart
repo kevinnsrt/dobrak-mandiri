@@ -64,10 +64,10 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
             children: [
               Icon(Icons.error_outline, color: Colors.red),
               SizedBox(width: 10),
-              Text('Transaksi Gagal'),
+              Expanded(child: Text('Transaksi Gagal')),
             ],
           ),
-          content: Text(result.message),
+          content: SingleChildScrollView(child: Text(result.message)),
           actions: [
             ElevatedButton(
               onPressed: () => Navigator.pop(errContext),
@@ -94,9 +94,10 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
   Widget build(BuildContext context) {
     final pos = context.watch<PosProvider>();
     final grandTotal = pos.grandTotal;
-    final change = _cashPaid >= grandTotal ? _cashPaid - grandTotal : 0.0;
-    final isCashValid =
-        _selectedMethod != PaymentMethod.cash || _cashPaid >= grandTotal;
+    final roundedGrandTotal = grandTotal.roundToDouble();
+    final change = _cashPaid >= roundedGrandTotal ? _cashPaid - roundedGrandTotal : 0.0;
+    final isCashValid = _selectedMethod != PaymentMethod.cash ||
+        _cashPaid.round() >= grandTotal.round();
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -104,7 +105,12 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
         children: [
           Icon(Icons.receipt_long, color: AppTheme.primaryGreen),
           SizedBox(width: 10),
-          Text('Selesaikan Pembayaran', style: TextStyle(fontSize: 18)),
+          Expanded(
+            child: Text(
+              'Selesaikan Pembayaran',
+              style: TextStyle(fontSize: 18),
+            ),
+          ),
         ],
       ),
       content: SingleChildScrollView(
@@ -254,7 +260,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                       label: const Text('Uang Pas'),
                       onPressed: pos.isSubmitting
                           ? null
-                          : () => _setQuickCash(grandTotal.ceilToDouble()),
+                          : () => _setQuickCash(roundedGrandTotal),
                     ),
                     for (final preset in [50000.0, 100000.0, 200000.0, 500000.0])
                       ActionChip(
@@ -269,16 +275,22 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Uang Kembalian:',
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
+                    const Flexible(
+                      child: Text(
+                        'Uang Kembalian:',
+                        style: TextStyle(fontSize: 13, color: Colors.grey),
+                      ),
                     ),
-                    Text(
-                      CurrencyFormatter.formatRupiah(change),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: isCashValid ? AppTheme.primaryGreen : Colors.red,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        CurrencyFormatter.formatRupiah(change),
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: isCashValid ? AppTheme.primaryGreen : Colors.red,
+                        ),
                       ),
                     ),
                   ],

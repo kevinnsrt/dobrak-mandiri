@@ -75,7 +75,10 @@ class Product {
     );
   }
 
-  factory Product.fromJson(Map<String, dynamic> json) {
+  factory Product.fromJson(
+    Map<String, dynamic> json, {
+    Map<int, String>? categoryById,
+  }) {
     final rawSku = json['kode_sku']?.toString() ??
         json['sku']?.toString() ??
         json['kode']?.toString() ??
@@ -99,21 +102,9 @@ class Product {
         json['name']?.toString() ??
         'Barang Tanpa Nama';
 
-    String category = 'Bahan Bangunan';
-    final rawCategory = json['kategori'] ?? json['category'] ?? json['kategori_relasi'];
-    if (rawCategory is Map<String, dynamic>) {
-      category = rawCategory['nama_kategori']?.toString() ??
-          rawCategory['nama']?.toString() ??
-          rawCategory['name']?.toString() ??
-          'Bahan Bangunan';
-    } else if (rawCategory != null && rawCategory.toString().isNotEmpty) {
-      category = rawCategory.toString();
-    } else {
-      category = json['kategori_nama']?.toString() ??
-          json['nama_kategori']?.toString() ??
-          json['category_name']?.toString() ??
-          'Bahan Bangunan';
-    }
+    final category =
+        tryExtractCategoryName(json, categoryById: categoryById) ??
+            'Bahan Bangunan';
 
     final price = _parseDouble(
       json['harga'] ?? json['harga_jual'] ?? json['price'],
@@ -167,8 +158,66 @@ class Product {
     };
   }
 
+  /// Ekstrak nama kategori dari payload JSON API jika tersedia (tanpa fallback default).
+  static String? tryExtractCategoryName(
+    Map<String, dynamic> json, {
+    Map<int, String>? categoryById,
+  }) {
+    final rawCategory = json['kategori'] ??
+        json['category'] ??
+        json['kategori_relasi'] ??
+        json['kategori_produk'];
+
+    if (rawCategory is Map<String, dynamic>) {
+      final nested = rawCategory['nama_kategori']?.toString() ??
+          rawCategory['nama']?.toString() ??
+          rawCategory['name']?.toString();
+      if (nested != null && nested.trim().isNotEmpty) {
+        return nested.trim();
+      }
+      final nestedId = _parseInt(
+        rawCategory['id_kategori'] ?? rawCategory['id'],
+        fallback: -1,
+      );
+      if (nestedId > 0 && categoryById != null && categoryById.containsKey(nestedId)) {
+        return categoryById[nestedId];
+      }
+    } else if (rawCategory is num) {
+      final mapped = categoryById?[rawCategory.toInt()];
+      if (mapped != null && mapped.isNotEmpty) return mapped;
+    } else if (rawCategory != null) {
+      final str = rawCategory.toString().trim();
+      if (str.isNotEmpty && str.toLowerCase() != 'null') {
+        final maybeId = int.tryParse(str);
+        if (maybeId != null && categoryById != null && categoryById.containsKey(maybeId)) {
+          return categoryById[maybeId];
+        }
+        if (maybeId == null) return str;
+      }
+    }
+
+    final flatName = json['kategori_nama']?.toString() ??
+        json['nama_kategori']?.toString() ??
+        json['category_name']?.toString() ??
+        json['kategori_label']?.toString();
+    if (flatName != null &&
+        flatName.trim().isNotEmpty &&
+        flatName.trim().toLowerCase() != 'null') {
+      return flatName.trim();
+    }
+
+    final catId = _parseInt(
+      json['id_kategori'] ?? json['kategori_id'] ?? json['category_id'],
+      fallback: -1,
+    );
+    if (catId > 0 && categoryById != null && categoryById.containsKey(catId)) {
+      return categoryById[catId];
+    }
+    return null;
+  }
+
   /// Payload untuk endpoint POST/PUT `/stok`.
-  Map<String, dynamic> toApiPayload() {
+  Map<String, dynamic> toApiPayload({int? categoryId}) {
     return {
       'kode_sku': sku,
       'sku': sku,
@@ -179,6 +228,9 @@ class Product {
       'harga': price,
       'harga_jual': price,
       'kategori': category,
+      'nama_kategori': category,
+      if (categoryId != null && categoryId > 0) 'id_kategori': categoryId,
+      if (categoryId != null && categoryId > 0) 'kategori_id': categoryId,
       'lokasi': location,
       'satuan': unit,
       'unit': unit,

@@ -2,8 +2,10 @@ import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/core/widgets/status_banner.dart';
 import 'package:dobrak_mandiri_app/data/models/product.dart';
+import 'package:dobrak_mandiri_app/data/models/user_session.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/product_detail_sheet.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/product_form_dialog.dart';
+import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -83,7 +85,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
         filtered.sort((a, b) => b.price.compareTo(a.price));
       default:
         filtered.sort(
-          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
         );
     }
     return filtered;
@@ -92,11 +94,94 @@ class _InventoryListPageState extends State<InventoryListPage> {
   @override
   Widget build(BuildContext context) {
     final inventory = context.watch<InventoryProvider>();
+    final auth = context.watch<AuthProvider>();
+    final canAddProduct = auth.session?.role == UserRole.inventory;
+    final isLargeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
+
     final categories = _buildCategories(inventory.products);
     if (!categories.contains(_selectedCategory)) {
       _selectedCategory = 'Semua';
     }
     final items = _filterAndSort(inventory.products);
+
+    Widget buildCategoryDropdown() => DropdownButtonFormField<String>(
+          initialValue: _selectedCategory,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Kategori',
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+          ),
+          items: categories
+              .map(
+                (c) => DropdownMenuItem(
+                  value: c,
+                  child: Text(c, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setState(() => _selectedCategory = v);
+          },
+        );
+
+    Widget buildStatusDropdown() => DropdownButtonFormField<String>(
+          initialValue: _selectedStatus,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Status',
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+          ),
+          items: const [
+            'Semua Status',
+            'Stok Aman',
+            'Stok Menipis',
+            'Stok Habis',
+          ]
+              .map(
+                (s) => DropdownMenuItem(
+                  value: s,
+                  child: Text(s, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setState(() => _selectedStatus = v);
+          },
+        );
+
+    Widget buildSortDropdown() => DropdownButtonFormField<String>(
+          initialValue: _sortBy,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Urutkan',
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+          ),
+          items: const [
+            'Nama A-Z',
+            'Stok Terendah',
+            'Stok Tertinggi',
+            'Harga Tertinggi',
+          ]
+              .map(
+                (s) => DropdownMenuItem(
+                  value: s,
+                  child: Text(s, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setState(() => _sortBy = v);
+          },
+        );
 
     return Scaffold(
       appBar: AppBar(
@@ -112,349 +197,350 @@ class _InventoryListPageState extends State<InventoryListPage> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          showDialog<void>(
-            context: context,
-            builder: (_) => const ProductFormDialog(),
-          );
-        },
-        backgroundColor: AppTheme.primaryGreen,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Tambah Barang'),
-      ),
+      floatingActionButton: canAddProduct
+          ? FloatingActionButton.extended(
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => const ProductFormDialog(),
+                );
+              },
+              backgroundColor: AppTheme.primaryGreen,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: const Text('Tambah Barang'),
+            )
+          : null,
       body: SafeArea(
-        child: Column(
-          children: [
-            if (inventory.isOfflineFallback && inventory.statusMessage != null)
-              StatusBanner(
-                message: inventory.statusMessage!,
-                isOfflineMode: true,
-                onRetry: () => inventory.loadProducts(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final useTwoRowStat =
+                isLargeText && constraints.maxWidth < 460;
+            final useStackedFilters =
+                isLargeText && constraints.maxWidth < 520;
+
+            final statBoxes = [
+              _StatFilterBox(
+                title: 'Total SKU',
+                value: '${inventory.totalSku}',
+                color: AppTheme.primaryGreen,
+                bgColor: AppTheme.lightGreenBg,
+                isSelected: _selectedStatus == 'Semua Status',
+                onTap: () => setState(() => _selectedStatus = 'Semua Status'),
               ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-              color: Colors.white,
-              child: Row(
-                children: [
-                  _StatFilterBox(
-                    title: 'Total SKU',
-                    value: '${inventory.totalSku}',
-                    color: AppTheme.primaryGreen,
-                    bgColor: AppTheme.lightGreenBg,
-                    isSelected: _selectedStatus == 'Semua Status',
-                    onTap: () =>
-                        setState(() => _selectedStatus = 'Semua Status'),
-                  ),
-                  const SizedBox(width: 8),
-                  _StatFilterBox(
-                    title: 'Total Unit',
-                    value: '${inventory.totalUnits}',
-                    color: AppTheme.infoBlue,
-                    bgColor: const Color(0xFFE3F2FD),
-                    isSelected: false,
-                    onTap: () =>
-                        setState(() => _selectedStatus = 'Semua Status'),
-                  ),
-                  const SizedBox(width: 8),
-                  _StatFilterBox(
-                    title: 'Menipis',
-                    value: '${inventory.lowStockCount}',
-                    color: AppTheme.warningOrange,
-                    bgColor: Colors.orange.shade50,
-                    isSelected: _selectedStatus == 'Stok Menipis',
-                    onTap: () =>
-                        setState(() => _selectedStatus = 'Stok Menipis'),
-                  ),
-                  const SizedBox(width: 8),
-                  _StatFilterBox(
-                    title: 'Habis',
-                    value: '${inventory.outOfStockCount}',
-                    color: Colors.red.shade700,
-                    bgColor: Colors.red.shade50,
-                    isSelected: _selectedStatus == 'Stok Habis',
-                    onTap: () =>
-                        setState(() => _selectedStatus = 'Stok Habis'),
-                  ),
-                ],
+              _StatFilterBox(
+                title: 'Total Unit',
+                value: '${inventory.totalUnits}',
+                color: AppTheme.infoBlue,
+                bgColor: const Color(0xFFE3F2FD),
+                isSelected: false,
+                onTap: () => setState(() => _selectedStatus = 'Semua Status'),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-              color: Colors.white,
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    decoration: InputDecoration(
-                      hintText: 'Cari nama barang, SKU, atau lokasi...',
-                      prefixIcon: const Icon(
-                        Icons.search,
-                        color: AppTheme.primaryGreen,
+              _StatFilterBox(
+                title: 'Menipis',
+                value: '${inventory.lowStockCount}',
+                color: AppTheme.warningOrange,
+                bgColor: Colors.orange.shade50,
+                isSelected: _selectedStatus == 'Stok Menipis',
+                onTap: () => setState(() => _selectedStatus = 'Stok Menipis'),
+              ),
+              _StatFilterBox(
+                title: 'Habis',
+                value: '${inventory.outOfStockCount}',
+                color: Colors.red.shade700,
+                bgColor: Colors.red.shade50,
+                isSelected: _selectedStatus == 'Stok Habis',
+                onTap: () => setState(() => _selectedStatus = 'Stok Habis'),
+              ),
+            ];
+
+            return RefreshIndicator(
+              onRefresh: inventory.loadProducts,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  if (inventory.isOfflineFallback &&
+                      inventory.statusMessage != null)
+                    SliverToBoxAdapter(
+                      child: StatusBanner(
+                        message: inventory.statusMessage!,
+                        isOfflineMode: true,
+                        onRetry: () => inventory.loadProducts(),
                       ),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
+                    ),
+                  SliverToBoxAdapter(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                      color: Colors.white,
+                      child: useTwoRowStat
+                          ? Column(
+                              children: [
+                                IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(child: statBoxes[0]),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: statBoxes[1]),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(child: statBoxes[2]),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: statBoxes[3]),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             )
-                          : null,
+                          : IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(child: statBoxes[0]),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: statBoxes[1]),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: statBoxes[2]),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: statBoxes[3]),
+                                ],
+                              ),
+                            ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _selectedCategory,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Kategori',
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                          ),
-                          items: categories
-                              .map(
-                                (c) => DropdownMenuItem(
-                                  value: c,
-                                  child: Text(c, overflow: TextOverflow.ellipsis),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _selectedCategory = v);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _selectedStatus,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Status',
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                          ),
-                          items: const [
-                            'Semua Status',
-                            'Stok Aman',
-                            'Stok Menipis',
-                            'Stok Habis',
-                          ]
-                              .map(
-                                (s) => DropdownMenuItem(
-                                  value: s,
-                                  child: Text(s, overflow: TextOverflow.ellipsis),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _selectedStatus = v);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _sortBy,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Urutkan',
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                          ),
-                          items: const [
-                            'Nama A-Z',
-                            'Stok Terendah',
-                            'Stok Tertinggi',
-                            'Harga Tertinggi',
-                          ]
-                              .map(
-                                (s) => DropdownMenuItem(
-                                  value: s,
-                                  child: Text(s, overflow: TextOverflow.ellipsis),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _sortBy = v);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: inventory.loadProducts,
-                child: inventory.isLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : items.isEmpty
-                        ? ListView(
-                            children: const [
-                              SizedBox(height: 80),
-                              Icon(Icons.inventory, size: 56, color: Colors.grey),
-                              SizedBox(height: 10),
-                              Center(
-                                child: Text(
-                                  'Tidak ada barang sesuai filter',
-                                  style: TextStyle(color: Colors.grey),
-                                ),
+                  SliverToBoxAdapter(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                      color: Colors.white,
+                      child: Column(
+                        children: [
+                          TextField(
+                            controller: _searchController,
+                            onChanged: (v) => setState(() => _searchQuery = v),
+                            decoration: InputDecoration(
+                              hintText: 'Cari nama barang, SKU, atau lokasi...',
+                              prefixIcon: const Icon(
+                                Icons.search,
+                                color: AppTheme.primaryGreen,
                               ),
-                            ],
-                          )
-                        : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 84),
-                            itemCount: items.length,
-                            itemBuilder: (context, index) {
-                              final item = items[index];
-                              final Color badgeBg;
-                              final Color badgeFg;
-                              if (item.isOutOfStock) {
-                                badgeBg = Colors.red.shade50;
-                                badgeFg = Colors.red.shade700;
-                              } else if (item.isLowStock) {
-                                badgeBg = Colors.orange.shade50;
-                                badgeFg = AppTheme.warningOrange;
-                              } else {
-                                badgeBg = AppTheme.lightGreenBg;
-                                badgeFg = AppTheme.primaryGreen;
-                              }
+                              suffixIcon: _searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (useStackedFilters) ...[
+                            buildCategoryDropdown(),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(child: buildStatusDropdown()),
+                                const SizedBox(width: 8),
+                                Expanded(child: buildSortDropdown()),
+                              ],
+                            ),
+                          ] else
+                            Row(
+                              children: [
+                                Expanded(child: buildCategoryDropdown()),
+                                const SizedBox(width: 8),
+                                Expanded(child: buildStatusDropdown()),
+                                const SizedBox(width: 8),
+                                Expanded(child: buildSortDropdown()),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (inventory.isLoading)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (items.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox(height: 40),
+                          Icon(Icons.inventory, size: 56, color: Colors.grey),
+                          SizedBox(height: 10),
+                          Text(
+                            'Tidak ada barang sesuai filter',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                          SizedBox(height: 40),
+                        ],
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        14,
+                        12,
+                        14,
+                        canAddProduct ? 96 : 24,
+                      ),
+                      sliver: SliverList.builder(
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          final Color badgeBg;
+                          final Color badgeFg;
+                          if (item.isOutOfStock) {
+                            badgeBg = Colors.red.shade50;
+                            badgeFg = Colors.red.shade700;
+                          } else if (item.isLowStock) {
+                            badgeBg = Colors.orange.shade50;
+                            badgeFg = AppTheme.warningOrange;
+                          } else {
+                            badgeBg = AppTheme.lightGreenBg;
+                            badgeFg = AppTheme.primaryGreen;
+                          }
 
-                              return Card(
-                                margin: const EdgeInsets.only(bottom: 10),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(16),
-                                  onTap: () {
-                                    showModalBottomSheet<void>(
-                                      context: context,
-                                      isScrollControlled: true,
-                                      shape: const RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.vertical(
-                                          top: Radius.circular(24),
-                                        ),
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () {
+                                showModalBottomSheet<void>(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  useSafeArea: true,
+                                  shape: const RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.vertical(
+                                      top: Radius.circular(24),
+                                    ),
+                                  ),
+                                  builder: (_) =>
+                                      ProductDetailSheet(product: item),
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.lightGreenBg,
+                                        borderRadius:
+                                            BorderRadius.circular(12),
                                       ),
-                                      builder: (_) =>
-                                          ProductDetailSheet(product: item),
-                                    );
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(14),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(10),
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.lightGreenBg,
-                                            borderRadius:
-                                                BorderRadius.circular(12),
+                                      child: Icon(
+                                        item.categoryIcon,
+                                        color: AppTheme.primaryGreen,
+                                        size: 26,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item.name,
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
-                                          child: Icon(
-                                            item.categoryIcon,
-                                            color: AppTheme.primaryGreen,
-                                            size: 26,
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${item.sku} • ${item.category} • ${CurrencyFormatter.formatRupiah(item.price)}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.grey.shade600,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                                          const SizedBox(height: 2),
+                                          Row(
                                             children: [
-                                              Text(
-                                                item.name,
-                                                style: const TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
+                                              Icon(
+                                                Icons.location_on_outlined,
+                                                size: 13,
+                                                color: Colors.grey.shade600,
                                               ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                '${item.sku} • ${item.category} • ${CurrencyFormatter.formatRupiah(item.price)}',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Colors.grey.shade600,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Row(
-                                                children: [
-                                                  Icon(
-                                                    Icons.location_on_outlined,
-                                                    size: 13,
+                                              const SizedBox(width: 2),
+                                              Expanded(
+                                                child: Text(
+                                                  item.location,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
                                                     color: Colors.grey.shade600,
                                                   ),
-                                                  const SizedBox(width: 2),
-                                                  Text(
-                                                    item.location,
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      color: Colors.grey.shade600,
-                                                    ),
-                                                  ),
-                                                ],
+                                                ),
                                               ),
                                             ],
                                           ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          '${item.stock} ${item.unit}',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.bold,
+                                            color: badgeFg,
+                                          ),
                                         ),
-                                        Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.end,
-                                          children: [
-                                            Text(
-                                              '${item.stock} ${item.unit}',
-                                              style: TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.bold,
-                                                color: badgeFg,
-                                              ),
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: badgeBg,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Text(
+                                            item.stockStatusLabel,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: badgeFg,
                                             ),
-                                            const SizedBox(height: 4),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 10,
-                                                vertical: 3,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: badgeBg,
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                              child: Text(
-                                                item.stockStatusLabel,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: badgeFg,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
                                       ],
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              );
-                            },
-                          ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -480,23 +566,25 @@ class _StatFilterBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected ? color : Colors.transparent,
-              width: 1.5,
-            ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? color : Colors.transparent,
+            width: 1.5,
           ),
-          child: Column(
-            children: [
-              Text(
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
                 value,
                 style: TextStyle(
                   fontSize: 16,
@@ -504,15 +592,14 @@ class _StatFilterBox extends StatelessWidget {
                   color: color,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+            ),
+          ],
         ),
       ),
     );

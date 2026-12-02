@@ -115,17 +115,20 @@ class ApiClient {
       throw ApiHttpException(response.statusCode, message);
     } on ApiHttpException {
       rethrow;
-    } on TimeoutException {
-      throw ApiNetworkException(
-        'Koneksi ke server timeout (${ApiConfig.baseUrl}).',
+    } on TimeoutException catch (e) {
+      debugPrint('API Timeout ($label): $e');
+      throw const ApiNetworkException(
+        'Koneksi ke server melebihi batas waktu. Periksa koneksi internet Anda dan coba lagi.',
       );
     } on SocketException catch (e) {
-      throw ApiNetworkException(
-        'Server tidak dapat dijangkau (${ApiConfig.baseUrl}): ${e.message}',
+      debugPrint('API SocketException ($label): ${e.message}');
+      throw const ApiNetworkException(
+        'Gagal terhubung ke server. Periksa koneksi internet Anda.',
       );
     } on http.ClientException catch (e) {
-      throw ApiNetworkException(
-        'Gagal terhubung ke server (${ApiConfig.baseUrl}): ${e.message}',
+      debugPrint('API ClientException ($label): ${e.message}');
+      throw const ApiNetworkException(
+        'Gagal terhubung ke server. Periksa koneksi internet Anda.',
       );
     }
   }
@@ -164,26 +167,59 @@ class ApiClient {
 
   static String extractErrorMessage(dynamic decoded, int statusCode) {
     if (decoded is Map<String, dynamic>) {
-      String msg = decoded['message']?.toString() ??
-          decoded['error']?.toString() ??
+      final String msg = decoded['message']?.toString().trim() ??
+          decoded['error']?.toString().trim() ??
           'Permintaan gagal (Status $statusCode)';
 
       if (decoded['errors'] is Map<String, dynamic>) {
         final errorsMap = decoded['errors'] as Map<String, dynamic>;
-        final details = <String>[];
+        final rawDetails = <String>[];
+
         errorsMap.forEach((_, value) {
           if (value is List) {
-            details.addAll(value.map((e) => e.toString()));
+            rawDetails.addAll(value.map((e) => e.toString().trim()));
           } else if (value != null) {
-            details.add(value.toString());
+            rawDetails.add(value.toString().trim());
           }
         });
-        if (details.isNotEmpty) {
-          msg = '$msg\n• ${details.join('\n• ')}';
+
+        final normalizedMsg = _normalizeErrorText(msg);
+        final uniqueDetails = <String>[];
+        final seenNormalized = <String>[];
+
+        for (final raw in rawDetails) {
+          final norm = _normalizeErrorText(raw);
+          if (norm.isEmpty) continue;
+          if (norm == normalizedMsg || normalizedMsg.contains(norm)) continue;
+
+          final alreadyCovered = seenNormalized.any(
+            (existing) => existing == norm || existing.contains(norm),
+          );
+          if (!alreadyCovered) {
+            uniqueDetails.add(raw);
+            seenNormalized.add(norm);
+          }
+        }
+
+        if (uniqueDetails.length == 1 &&
+            _normalizeErrorText(uniqueDetails.first).contains(normalizedMsg)) {
+          return uniqueDetails.first;
+        }
+
+        if (uniqueDetails.isNotEmpty) {
+          return '$msg\n• ${uniqueDetails.join('\n• ')}';
         }
       }
       return msg;
     }
     return 'Permintaan gagal (Status $statusCode)';
+  }
+
+  static String _normalizeErrorText(String text) {
+    return text
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
   }
 }

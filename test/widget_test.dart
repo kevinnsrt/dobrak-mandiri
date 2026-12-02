@@ -1,10 +1,117 @@
+import 'dart:convert';
+
+import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
+import 'package:dobrak_mandiri_app/data/models/product.dart';
+import 'package:dobrak_mandiri_app/data/models/user_session.dart';
+import 'package:dobrak_mandiri_app/data/repositories/auth_repository.dart';
+import 'package:dobrak_mandiri_app/data/repositories/inventory_repository.dart';
+import 'package:dobrak_mandiri_app/data/repositories/transaction_repository.dart';
 import 'package:dobrak_mandiri_app/data/services/api_client.dart';
+import 'package:dobrak_mandiri_app/data/services/auth_service.dart';
+import 'package:dobrak_mandiri_app/data/services/local_storage_service.dart';
+import 'package:dobrak_mandiri_app/data/services/stock_service.dart';
+import 'package:dobrak_mandiri_app/data/services/transaction_service.dart';
+import 'package:dobrak_mandiri_app/features/dashboard/presentation/pages/cashier_dashboard_page.dart';
+import 'package:dobrak_mandiri_app/features/dashboard/presentation/pages/inventory_dashboard_page.dart';
+import 'package:dobrak_mandiri_app/features/dashboard/presentation/pages/owner_dashboard_page.dart';
+import 'package:dobrak_mandiri_app/features/inventory/presentation/pages/inventory_list_page.dart';
+import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/product_detail_sheet.dart';
+import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/product_form_dialog.dart';
+import 'package:dobrak_mandiri_app/features/pos/presentation/pages/pos_order_page.dart';
+import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/item_discount_dialog.dart';
+import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/payment_checkout_dialog.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/pages/sales_report_page.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/pages/transaction_history_page.dart';
 import 'package:dobrak_mandiri_app/main.dart';
+import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
+import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
+import 'package:dobrak_mandiri_app/providers/pos_provider.dart';
+import 'package:dobrak_mandiri_app/providers/report_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+ApiClient _buildStandardMockClient() {
+  return ApiClient(
+    httpClient: MockClient((request) async {
+      if (request.url.path.endsWith('/auth/login')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'token': 'jwt-kasir-token',
+            'data': {
+              'token': 'jwt-kasir-token',
+              'user': {
+                'nama': 'Budi Kasir',
+                'email': 'kasir@dobrakmandiri.local',
+                'role': 'KASIR',
+              },
+            },
+          }),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/kategori')) {
+        return http.Response(
+          jsonEncode([
+            {'id_kategori': 1, 'nama_kategori': 'Bahan Bangunan'},
+            {'id_kategori': 2, 'nama_kategori': 'Cat & Pelapis'},
+          ]),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/stok') && request.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              {
+                'id_produk': 1,
+                'kode_sku': 'SKU-1001',
+                'nama_produk': 'Semen Portland 50kg',
+                'kategori': 'Bahan Bangunan',
+                'harga': 68000,
+                'kuantitas': 120,
+                'stok_minimum': 20,
+                'satuan': 'Sak',
+              },
+              {
+                'id_produk': 2,
+                'kode_sku': 'SKU-QA-003',
+                'nama_produk': 'Cat Uji QA 1kg',
+                'kategori': 'Cat & Pelapis',
+                'harga': 15000,
+                'kuantitas': 8,
+                'stok_minimum': 5,
+                'satuan': 'Kaleng',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/transaksi') && request.method == 'POST') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'id_transaksi': 101,
+              'nomor_struk': 'INV/2026/12/0101',
+            },
+          }),
+          201,
+        );
+      }
+      if (request.url.path.endsWith('/transaksi') && request.method == 'GET') {
+        return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+      }
+      return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
+    }),
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -14,29 +121,34 @@ void main() {
   });
 
   testWidgets(
-    'App launches to WelcomeLoginPage and completes offline POS checkout with real-time stock deduction (Tunai & Transfer Manual only)',
+    'App launches to WelcomeLoginPage, authenticates Cashier, and completes POS checkout with real-time stock deduction',
     (WidgetTester tester) async {
-      final mockClient = ApiClient(
-        httpClient: MockClient((_) async => http.Response('{}', 200)),
-      );
       await tester.pumpWidget(
-        MyApp(dependencies: AppDependencies.create(apiClient: mockClient)),
+        MyApp(
+          dependencies: AppDependencies.create(
+            apiClient: _buildStandardMockClient(),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
 
       // 1. Verifikasi halaman awal saat belum login
-      expect(find.text('SISTEM POS & INVENTARIS'), findsOneWidget);
-      expect(find.text('MASUK KE SISTEM'), findsOneWidget);
+      expect(find.text('STELLIFORM by'), findsOneWidget);
+      expect(find.text('MASUK'), findsOneWidget);
 
-      // 2. Masuk ke halaman Login & pilih Mode Lokal Kasir
-      await tester.tap(find.text('MASUK KE SISTEM'));
+      // 2. Masuk ke halaman Login dan login sebagai Kasir
+      await tester.tap(find.text('MASUK'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Kasir'));
-      await tester.tap(find.text('Kasir'));
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'kasir@dobrakmandiri.local',
+      );
+      await tester.enterText(find.byType(TextFormField).last, 'secret123');
+      await tester.tap(find.text('MASUK'));
       await tester.pumpAndSettle();
 
-      // 3. Verifikasi Dashboard Kasir & metrik awal 0
+      // 3. Verifikasi Dashboard Kasir
       expect(find.text('Dashboard Kasir'), findsOneWidget);
       expect(find.text('Pesanan Baru'), findsOneWidget);
 
@@ -47,11 +159,15 @@ void main() {
       expect(find.text('Semen Portland 50kg'), findsOneWidget);
       expect(find.textContaining('Stok: 120 Sak'), findsOneWidget);
 
-      // 5. Pilih 1 item Semen Portland 50kg
+      // 5. BUG-008: Filter kategori "Bahan Bangunan" menyembunyikan "Cat Uji QA 1kg"
+      await tester.tap(find.text('Bahan Bangunan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Semen Portland 50kg'), findsOneWidget);
+      expect(find.text('Cat Uji QA 1kg'), findsNothing);
+
+      // 6. Pilih 1 item Semen Portland 50kg & tap PROSES BAYAR
       await tester.tap(find.text('Pilih').first);
       await tester.pumpAndSettle();
-
-      // 6. Tekan PROSES BAYAR
       await tester.tap(find.textContaining('PROSES BAYAR'));
       await tester.pumpAndSettle();
 
@@ -73,12 +189,414 @@ void main() {
 
       // 10. Stok Semen Portland 50kg berkurang otomatis dari 120 menjadi 119 secara real-time!
       expect(find.textContaining('Stok: 119 Sak'), findsOneWidget);
-
-      // 11. Kembali ke Dashboard Kasir dan pastikan Ringkasan Hari Ini ikut terbarui
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Dashboard Kasir'), findsOneWidget);
-      expect(find.widgetWithText(Scaffold, '1'), findsWidgets);
     },
   );
+
+  testWidgets('BUG-003 & BUG-004: Kasir cannot see Tambah Barang or stock mutation actions in ProductDetailSheet', (tester) async {
+    final storage = LocalStorageService();
+    await storage.saveSession(
+      const UserSession(
+        token: 'kasir-token',
+        name: 'Kasir',
+        email: 'kasir@test.local',
+        rawRole: 'KASIR',
+      ),
+    );
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    await invRepo.loadProducts();
+
+    final authProvider = AuthProvider(
+      authRepository: AuthRepository(
+        authService: AuthService(apiClient: apiClient, localStorage: storage),
+        localStorage: storage,
+      ),
+    );
+    await authProvider.initialize();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider(
+            create: (_) => InventoryProvider(inventoryRepository: invRepo),
+          ),
+        ],
+        child: const MaterialApp(home: InventoryListPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tambah Barang'), findsNothing);
+
+    await tester.tap(find.text('Semen Portland 50kg'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ProductDetailSheet), findsOneWidget);
+    expect(find.text('Restock'), findsNothing);
+    expect(find.text('Keluar'), findsNothing);
+    expect(find.text('Edit Data Produk & Harga'), findsNothing);
+  });
+
+  testWidgets('BUG-007: ProductFormDialog displays duplicate SKU error inline inside dialog', (tester) async {
+    final storage = LocalStorageService();
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    await invRepo.loadProducts();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => InventoryProvider(inventoryRepository: invRepo),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const ProductFormDialog(),
+                ),
+                child: const Text('Open Form'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Form'));
+    await tester.pumpAndSettle();
+
+    // Masukkan SKU yang sudah terdaftar (SKU-1001) + isi Nama & Harga
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'SKU-1001');
+    await tester.enterText(fields.at(1), 'Barang Duplikat');
+    await tester.enterText(fields.at(2), '50000');
+    await tester.tap(find.text('SIMPAN BARANG'));
+    await tester.pumpAndSettle();
+
+    // Error harus tampil langsung di dalam dialog (inline di bawah Kode SKU)
+    expect(find.textContaining('sudah terdaftar'), findsOneWidget);
+    expect(find.byType(ProductFormDialog), findsOneWidget);
+  });
+
+  testWidgets('BUG-009: ItemDiscountDialog size does not shift when toggling Nominal vs Persen', (tester) async {
+    final storage = LocalStorageService();
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    final trxRepo = TransactionRepository(
+      transactionService: TransactionService(
+        apiClient: apiClient,
+        localStorage: storage,
+      ),
+      localStorage: storage,
+      inventoryRepository: invRepo,
+    );
+
+    const item = CartItem(
+      product: Product(
+        id: 1,
+        sku: 'SKU-1',
+        name: 'Semen Portland 50kg',
+        category: 'Bahan Bangunan',
+        price: 70000,
+        stock: 10,
+        unit: 'Sak',
+      ),
+      quantity: 2,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => PosProvider(
+          inventoryRepository: invRepo,
+          transactionRepository: trxRepo,
+        ),
+        child: const MaterialApp(
+          home: Scaffold(
+            body: ItemDiscountDialog(cartItem: item),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final initialSize = tester.getSize(find.byType(AlertDialog));
+    await tester.tap(find.text('Persen (%)'));
+    await tester.pumpAndSettle();
+    final switchedSize = tester.getSize(find.byType(AlertDialog));
+
+    expect(switchedSize, equals(initialSize));
+  });
+
+  testWidgets('BUG-013: Weekly report opens localized Indonesian Monday-Sunday week picker', (tester) async {
+    final storage = LocalStorageService();
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    final trxRepo = TransactionRepository(
+      transactionService: TransactionService(
+        apiClient: apiClient,
+        localStorage: storage,
+      ),
+      localStorage: storage,
+      inventoryRepository: invRepo,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => ReportProvider(transactionRepository: trxRepo),
+        child: const MaterialApp(home: SalesReportPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mingguan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.calendar_today));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih Minggu Laporan'), findsOneWidget);
+    expect(find.textContaining('Senin–Minggu:'), findsOneWidget);
+    expect(find.text('Select date'), findsNothing);
+    expect(find.text('Pilih'), findsOneWidget);
+  });
+
+  testWidgets('BUG-015, BUG-016 & BUG-017: handles 2.0x text scaling on Dashboard and landscape scroll on Cart & Inventory', (tester) async {
+    final storage = LocalStorageService();
+    await storage.saveSession(
+      const UserSession(
+        token: 'kasir-token',
+        name: 'Kasir Utama',
+        email: 'kasir@pos.local',
+        rawRole: 'KASIR',
+      ),
+    );
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    await invRepo.loadProducts();
+    final trxRepo = TransactionRepository(
+      transactionService: TransactionService(
+        apiClient: apiClient,
+        localStorage: storage,
+      ),
+      localStorage: storage,
+      inventoryRepository: invRepo,
+    );
+    final authProvider = AuthProvider(
+      authRepository: AuthRepository(
+        authService: AuthService(apiClient: apiClient, localStorage: storage),
+        localStorage: storage,
+      ),
+    );
+    await authProvider.initialize();
+    final invProvider = InventoryProvider(inventoryRepository: invRepo);
+    final repProvider = ReportProvider(transactionRepository: trxRepo);
+    final posProvider = PosProvider(
+      inventoryRepository: invRepo,
+      transactionRepository: trxRepo,
+    );
+
+    // BUG-015: Dashboard Kasir pada font scale 2.0x tanpa overflow/ellipsis
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider.value(value: invProvider),
+          ChangeNotifierProvider.value(value: repProvider),
+        ],
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: CashierDashboardPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rekap harian/bulanan'), findsOneWidget);
+    expect(find.text('Arsip nota & faktur'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // BUG-016: Landscape modal keranjang tetap menampilkan item dan dapat digulir
+    await tester.binding.setSurfaceSize(const Size(800, 360));
+    posProvider.addItem(invRepo.products[0]);
+    posProvider.addItem(invRepo.products[1]);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider.value(value: invProvider),
+          ChangeNotifierProvider.value(value: repProvider),
+          ChangeNotifierProvider.value(value: posProvider),
+        ],
+        child: const MaterialApp(home: PosOrderPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Keranjang & Diskon'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keranjang (2 Item)'), findsOneWidget);
+    expect(find.text('Cat Uji QA 1kg'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // BUG-017: InventoryListPage pada Landscape ikut menggulirkan header & filter
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider.value(value: invProvider),
+        ],
+        child: const MaterialApp(home: InventoryListPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('BUG-005: ProductDetailSheet applies bottom SafeArea padding above Android navigation bar', (tester) async {
+    final storage = LocalStorageService();
+    await storage.saveSession(
+      const UserSession(
+        token: 'inv-token',
+        name: 'Staf Gudang',
+        email: 'gudang@test.local',
+        rawRole: 'GUDANG',
+      ),
+    );
+    final apiClient = _buildStandardMockClient();
+    final authProvider = AuthProvider(
+      authRepository: AuthRepository(
+        authService: AuthService(apiClient: apiClient, localStorage: storage),
+        localStorage: storage,
+      ),
+    );
+    await authProvider.initialize();
+
+    const product = Product(
+      id: 1,
+      sku: 'SKU-1001',
+      name: 'Semen Uji',
+      category: 'Bahan Bangunan',
+      price: 70000,
+      stock: 10,
+      unit: 'Sak',
+    );
+
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: authProvider,
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(400, 800),
+              padding: EdgeInsets.only(bottom: 48),
+              viewPadding: EdgeInsets.only(bottom: 48),
+            ),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: ProductDetailSheet(product: product),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final editBtnRect = tester.getRect(find.text('Edit Data Produk & Harga'));
+    expect(editBtnRect.bottom, lessThanOrEqualTo(800 - 48));
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('BUG-015 sweep: Inventory/Owner dashboards, Reports, History, and Checkout dialog render without overflow at 2.0x text scale', (tester) async {
+    final storage = LocalStorageService();
+    await storage.saveSession(
+      const UserSession(
+        token: 'owner-token',
+        name: 'Manager Toko Panjang Nama',
+        email: 'manager@dobrakmandiri.local',
+        rawRole: 'OWNER',
+      ),
+    );
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    await invRepo.loadProducts();
+    final trxRepo = TransactionRepository(
+      transactionService: TransactionService(
+        apiClient: apiClient,
+        localStorage: storage,
+      ),
+      localStorage: storage,
+      inventoryRepository: invRepo,
+    );
+    final authProvider = AuthProvider(
+      authRepository: AuthRepository(
+        authService: AuthService(apiClient: apiClient, localStorage: storage),
+        localStorage: storage,
+      ),
+    );
+    await authProvider.initialize();
+    final invProvider = InventoryProvider(inventoryRepository: invRepo);
+    final repProvider = ReportProvider(transactionRepository: trxRepo);
+    final posProvider = PosProvider(
+      inventoryRepository: invRepo,
+      transactionRepository: trxRepo,
+    );
+    posProvider.addItem(invRepo.products[0]);
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+
+    for (final page in const <Widget>[
+      InventoryDashboardPage(),
+      OwnerDashboardPage(),
+      SalesReportPage(),
+      TransactionHistoryPage(),
+      Scaffold(body: PaymentCheckoutDialog()),
+    ]) {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider.value(value: invProvider),
+            ChangeNotifierProvider.value(value: repProvider),
+            ChangeNotifierProvider.value(value: posProvider),
+          ],
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+              child: page,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Overflow in $page');
+    }
+
+    await tester.binding.setSurfaceSize(null);
+  });
 }

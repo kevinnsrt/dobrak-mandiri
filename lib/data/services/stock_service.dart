@@ -13,6 +13,8 @@ class StockService {
 
   final ApiClient _apiClient;
   final LocalStorageService _localStorage;
+  final Map<int, String> _categoryIdToName = {};
+  final Map<String, int> _categoryNameToId = {};
 
   Future<Map<String, String>> _authHeaders() async {
     final token = await _localStorage.getToken();
@@ -20,6 +22,9 @@ class StockService {
   }
 
   Future<List<Product>> fetchProducts() async {
+    if (_categoryIdToName.isEmpty) {
+      await fetchCategories();
+    }
     final headers = await _authHeaders();
     final decoded = await _apiClient.getJson(
       '/stok?per_page=1000&limit=1000&all=true',
@@ -30,7 +35,9 @@ class StockService {
       decoded,
       ['data', 'stok', 'items', 'result'],
     );
-    return objects.map(Product.fromJson).toList();
+    return objects
+        .map((obj) => Product.fromJson(obj, categoryById: _categoryIdToName))
+        .toList();
   }
 
   Future<List<String>> fetchCategories() async {
@@ -48,11 +55,24 @@ class StockService {
           final name = item['nama_kategori']?.toString() ??
               item['nama']?.toString() ??
               item['name']?.toString();
-          if (name != null && name.isNotEmpty) categories.add(name);
+          final rawId = item['id_kategori'] ?? item['id'];
+          final catId = rawId is num
+              ? rawId.toInt()
+              : int.tryParse(rawId?.toString() ?? '');
+          if (name != null && name.trim().isNotEmpty) {
+            final cleanName = name.trim();
+            categories.add(cleanName);
+            if (catId != null && catId > 0) {
+              _categoryIdToName[catId] = cleanName;
+              _categoryNameToId[cleanName.toLowerCase()] = catId;
+            }
+          }
         }
       } else if (decoded is List) {
         for (final item in decoded) {
-          if (item is String && item.isNotEmpty) categories.add(item);
+          if (item is String && item.trim().isNotEmpty) {
+            categories.add(item.trim());
+          }
         }
       }
 
@@ -64,45 +84,62 @@ class StockService {
   }
 
   Future<Product> createProduct(Product product) async {
+    if (_categoryNameToId.isEmpty) {
+      await fetchCategories();
+    }
     final headers = await _authHeaders();
+    final catId = _categoryNameToId[product.category.trim().toLowerCase()];
     final decoded = await _apiClient.postJson(
       '/stok',
       headers: headers,
-      body: product.toApiPayload(),
+      body: product.toApiPayload(categoryId: catId),
     );
 
-    final list = ApiClient.extractObjectList(
-      decoded,
-      ['data', 'stok', 'result'],
-    );
-    if (list.isNotEmpty) {
-      return Product.fromJson(list.first);
-    }
-    if (decoded is Map<String, dynamic> && decoded['data'] is Map<String, dynamic>) {
-      return Product.fromJson(decoded['data'] as Map<String, dynamic>);
-    }
-    return product;
+    return _parseSingleProductResponse(decoded, fallback: product);
   }
 
   Future<Product> updateProduct(Product product) async {
+    if (_categoryNameToId.isEmpty) {
+      await fetchCategories();
+    }
     final headers = await _authHeaders();
     final idSegment = product.id > 0 ? product.id.toString() : product.sku;
+    final catId = _categoryNameToId[product.category.trim().toLowerCase()];
     final decoded = await _apiClient.putJson(
       '/stok/$idSegment',
       headers: headers,
-      body: product.toApiPayload(),
+      body: product.toApiPayload(categoryId: catId),
     );
 
+    return _parseSingleProductResponse(decoded, fallback: product);
+  }
+
+  Product _parseSingleProductResponse(
+    dynamic decoded, {
+    required Product fallback,
+  }) {
+    Map<String, dynamic>? rawMap;
     final list = ApiClient.extractObjectList(
       decoded,
       ['data', 'stok', 'result'],
     );
     if (list.isNotEmpty) {
-      return Product.fromJson(list.first);
+      rawMap = list.first;
+    } else if (decoded is Map<String, dynamic> &&
+        decoded['data'] is Map<String, dynamic>) {
+      rawMap = decoded['data'] as Map<String, dynamic>;
     }
-    if (decoded is Map<String, dynamic> && decoded['data'] is Map<String, dynamic>) {
-      return Product.fromJson(decoded['data'] as Map<String, dynamic>);
+
+    if (rawMap == null) return fallback;
+
+    final parsed = Product.fromJson(rawMap, categoryById: _categoryIdToName);
+    final extractedCat = Product.tryExtractCategoryName(
+      rawMap,
+      categoryById: _categoryIdToName,
+    );
+    if (extractedCat == null && fallback.category.trim().isNotEmpty) {
+      return parsed.copyWith(category: fallback.category);
     }
-    return product;
+    return parsed;
   }
 }

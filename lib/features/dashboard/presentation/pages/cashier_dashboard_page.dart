@@ -1,6 +1,5 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
-import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashboard_menu_card.dart';
 import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashboard_profile_menu.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/pages/inventory_list_page.dart';
@@ -42,7 +41,6 @@ class _CashierDashboardPageState extends State<CashierDashboardPage> {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<AuthProvider>().session;
-    final today = context.watch<ReportProvider>().todayReport;
 
     return Scaffold(
       appBar: AppBar(
@@ -92,64 +90,81 @@ class _CashierDashboardPageState extends State<CashierDashboardPage> {
                       ),
                     ],
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: const BoxDecoration(
-                          color: AppTheme.lightGreenBg,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.storefront,
-                          color: AppTheme.primaryGreen,
-                          size: 30,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Selamat Datang,',
-                              style: TextStyle(fontSize: 12, color: Colors.grey),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: const BoxDecoration(
+                              color: AppTheme.lightGreenBg,
+                              shape: BoxShape.circle,
                             ),
-                            Text(
-                              session?.name ?? 'Kasir Toko',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
+                            child: const Icon(
+                              Icons.storefront,
+                              color: AppTheme.primaryGreen,
+                              size: 30,
                             ),
-                            if (session?.email.isNotEmpty ?? false)
-                              Text(
-                                session!.email,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.lightGreenBg,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          session?.role.displayLabel ?? 'KASIR',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.primaryGreen,
                           ),
-                        ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    const Text(
+                                      'Selamat Datang,',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.lightGreenBg,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        session?.role.displayLabel ?? 'KASIR',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.primaryGreen,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  session?.name ?? 'Kasir Toko',
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                if (session?.email.isNotEmpty ?? false)
+                                  Text(
+                                    session!.email,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -164,15 +179,8 @@ class _CashierDashboardPageState extends State<CashierDashboardPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount:
-                      MediaQuery.sizeOf(context).width >= 700 ? 4 : 2,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                  childAspectRatio: 1.1,
-                  children: [
+                ResponsiveMenuGrid(
+                  items: [
                     DashboardMenuCard(
                       title: 'Pesanan Baru',
                       subtitle: 'Kasir & Nota POS',
@@ -237,31 +245,6 @@ class _CashierDashboardPageState extends State<CashierDashboardPage> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _SummaryColumn extends StatelessWidget {
-  const _SummaryColumn(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.primaryGreen,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      ],
     );
   }
 }

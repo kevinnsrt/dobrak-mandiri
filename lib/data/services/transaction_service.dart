@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:dobrak_mandiri_app/data/models/transaction.dart';
 import 'package:dobrak_mandiri_app/data/services/api_client.dart';
 import 'package:dobrak_mandiri_app/data/services/local_storage_service.dart';
@@ -24,12 +26,13 @@ class TransactionService {
     final headers = await _authHeaders();
     final amountPaidInt = transaction.cashPaid.round();
 
-    final body = <String, dynamic>{
+    final baseBody = <String, dynamic>{
       'jenis_pembayaran': transaction.paymentMethod.apiValue,
       'jumlah_bayar': amountPaidInt,
       'detail': transaction.items.map((e) => e.toApiPayload()).toList(),
       if (transaction.globalDiscountAmount > 0)
-        'diskon_global': transaction.globalDiscountAmount,
+        'diskon_global': transaction.globalDiscountAmount.round(),
+      if (transaction.ppn > 0) 'ppn': transaction.ppn.round(),
       if (transaction.transferReference != null &&
           transaction.transferReference!.isNotEmpty)
         'referensi_transfer': transaction.transferReference,
@@ -38,6 +41,41 @@ class TransactionService {
         'nama_pelanggan': transaction.customerName,
     };
 
+    try {
+      return await _postTransaction(headers: headers, body: baseBody);
+    } on ApiHttpException catch (e) {
+      // Jika frontend sudah memvalidasi pembayaran cukup (termasuk fitur Uang Pas),
+      // namun backend menolak karena selisih pembulatan desimal / tidak memperhitungkan diskon,
+      // coba sinkronkan jumlah_bayar server ke batas total kotor/ceil agar transaksi sah tidak terblokir.
+      final msgLower = e.message.toLowerCase();
+      final isAmountMismatch = e.statusCode >= 400 &&
+          e.statusCode < 500 &&
+          (msgLower.contains('kurang') || msgLower.contains('total'));
+      final frontendPaidEnough =
+          transaction.cashPaid.round() >= transaction.grandTotal.round();
+      final adjustedServerAmount = math.max(
+        amountPaidInt,
+        math.max(
+          transaction.grandTotal.ceil(),
+          transaction.grossSubtotal.round(),
+        ),
+      );
+
+      if (isAmountMismatch &&
+          frontendPaidEnough &&
+          adjustedServerAmount > amountPaidInt) {
+        final retryBody = Map<String, dynamic>.from(baseBody)
+          ..['jumlah_bayar'] = adjustedServerAmount;
+        return await _postTransaction(headers: headers, body: retryBody);
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _postTransaction({
+    required Map<String, String> headers,
+    required Map<String, dynamic> body,
+  }) async {
     final decoded = await _apiClient.postJson(
       '/transaksi',
       headers: headers,

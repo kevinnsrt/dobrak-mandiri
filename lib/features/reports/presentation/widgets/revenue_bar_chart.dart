@@ -33,8 +33,8 @@ class RevenueBarChart extends StatelessWidget {
       (max, b) => b.revenue > max ? b.revenue : max,
     );
 
-    return SizedBox(
-      height: 150,
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: buckets.map((bucket) {
@@ -45,6 +45,7 @@ class RevenueBarChart extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (bucket.revenue > 0)

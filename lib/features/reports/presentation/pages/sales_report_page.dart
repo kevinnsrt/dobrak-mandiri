@@ -3,6 +3,7 @@ import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/core/utils/date_formatter.dart';
 import 'package:dobrak_mandiri_app/core/widgets/status_banner.dart';
 import 'package:dobrak_mandiri_app/data/models/sales_report.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/report_date_picker.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_bar_chart.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/transaction_detail_sheet.dart';
 import 'package:dobrak_mandiri_app/providers/report_provider.dart';
@@ -30,11 +31,10 @@ class _SalesReportPageState extends State<SalesReportPage> {
   }
 
   Future<void> _pickReferenceDate(BuildContext context, ReportProvider provider) async {
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await pickReportDate(
+      context,
+      period: provider.selectedPeriod,
       initialDate: provider.selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
     );
     if (picked != null) {
       provider.setReferenceDate(picked);
@@ -98,8 +98,11 @@ class _SalesReportPageState extends State<SalesReportPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
                           const Text(
                             'Periode Rekapitulasi',
@@ -170,13 +173,16 @@ class _SalesReportPageState extends State<SalesReportPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Total Pendapatan (${report.period.label})',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Colors.white70,
+                        Expanded(
+                          child: Text(
+                            'Total Pendapatan (${report.period.label})',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Colors.white70,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -203,30 +209,40 @@ class _SalesReportPageState extends State<SalesReportPage> {
                     if (reportProvider.isLoading)
                       const CircularProgressIndicator(color: Colors.white)
                     else
-                      Text(
-                        CurrencyFormatter.formatRupiah(report.totalRevenue),
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          CurrencyFormatter.formatRupiah(report.totalRevenue),
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     const Divider(color: Colors.white24, height: 24),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _HeaderMetric(
-                          'Transaksi',
-                          '${report.totalTransactions} TRX',
+                        Expanded(
+                          child: _HeaderMetric(
+                            'Transaksi',
+                            '${report.totalTransactions} TRX',
+                          ),
                         ),
-                        _HeaderMetric(
-                          'Volume Terjual',
-                          '${report.totalItemsSold} Unit',
+                        Expanded(
+                          child: _HeaderMetric(
+                            'Volume Terjual',
+                            '${report.totalItemsSold} Unit',
+                          ),
                         ),
-                        _HeaderMetric(
-                          'Rata-rata',
-                          CurrencyFormatter.formatCompact(
-                            report.averageTransactionValue,
+                        Expanded(
+                          child: _HeaderMetric(
+                            'Rata-rata',
+                            CurrencyFormatter.formatCompact(
+                              report.averageTransactionValue,
+                            ),
                           ),
                         ),
                       ],
@@ -411,6 +427,7 @@ class _SalesReportPageState extends State<SalesReportPage> {
                                   showModalBottomSheet<void>(
                                     context: context,
                                     isScrollControlled: true,
+                                    useSafeArea: true,
                                     shape: const RoundedRectangleBorder(
                                       borderRadius: BorderRadius.vertical(
                                         top: Radius.circular(24),
@@ -503,13 +520,25 @@ class _PaymentBreakdownBar extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              '$label ($pct%)',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            Flexible(
+              child: Text(
+                '$label ($pct%)',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            Text(
-              CurrencyFormatter.formatRupiah(amount),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                CurrencyFormatter.formatRupiah(amount),
+                textAlign: TextAlign.end,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ),

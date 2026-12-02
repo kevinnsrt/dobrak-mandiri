@@ -18,6 +18,8 @@ class LocalStorageService {
   static const String keyBaseUrl = 'api_base_url';
   static const String keyProducts = 'local_products_v1';
   static const String keyTransactions = 'local_transactions_v1';
+  static const String keyPendingProductOps = 'pending_product_ops_v1';
+  static const String keyTransactionMetadata = 'local_transaction_metadata_v1';
 
   final Map<String, String> _memoryFallback = {};
 
@@ -158,6 +160,114 @@ class LocalStorageService {
     return [];
   }
 
+  // --- Pending Offline Product Sync Queue ---
+
+  Future<void> savePendingProductOps(List<PendingProductSyncOp> ops) async {
+    final encoded = jsonEncode(ops.map((e) => e.toJson()).toList());
+    await _setString(keyPendingProductOps, encoded);
+  }
+
+  Future<List<PendingProductSyncOp>> loadPendingProductOps() async {
+    final raw = await _getString(keyPendingProductOps);
+    if (raw == null || raw.isEmpty) return [];
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map<String, dynamic>>()
+            .map(PendingProductSyncOp.fromJson)
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('Failed decoding pending product ops: $e');
+    }
+    return [];
+  }
+
+  Future<void> enqueuePendingProductOp(PendingProductSyncOp newOp) async {
+    final ops = await loadPendingProductOps();
+    final skuLower = newOp.product.sku.toLowerCase();
+
+    if (newOp.opType == 'update') {
+      final existingCreateIdx = ops.indexWhere(
+        (op) =>
+            op.opType == 'create' &&
+            (op.product.sku.toLowerCase() == skuLower ||
+                (newOp.product.id > 0 && op.product.id == newOp.product.id)),
+      );
+      if (existingCreateIdx != -1) {
+        ops[existingCreateIdx] = PendingProductSyncOp(
+          opType: 'create',
+          product: newOp.product,
+        );
+        await savePendingProductOps(ops);
+        return;
+      }
+
+      final existingUpdateIdx = ops.indexWhere(
+        (op) =>
+            op.opType == 'update' &&
+            ((newOp.product.id > 0 && op.product.id == newOp.product.id) ||
+                op.product.sku.toLowerCase() == skuLower),
+      );
+      if (existingUpdateIdx != -1) {
+        ops[existingUpdateIdx] = newOp;
+        await savePendingProductOps(ops);
+        return;
+      }
+    } else {
+      final existingCreateIdx = ops.indexWhere(
+        (op) =>
+            op.opType == 'create' &&
+            op.product.sku.toLowerCase() == skuLower,
+      );
+      if (existingCreateIdx != -1) {
+        ops[existingCreateIdx] = newOp;
+        await savePendingProductOps(ops);
+        return;
+      }
+    }
+
+    ops.add(newOp);
+    await savePendingProductOps(ops);
+  }
+
+  // --- Local Transaction Metadata Overlay ---
+
+  Future<void> saveTransactionMetadata(Transaction trx) async {
+    final map = await loadTransactionMetadataMap();
+    final json = trx.toJson();
+    if (trx.id > 0) {
+      map['id:${trx.id}'] = json;
+    }
+    if (trx.invoiceNumber.isNotEmpty) {
+      map['inv:${trx.invoiceNumber}'] = json;
+    }
+    await _setString(keyTransactionMetadata, jsonEncode(map));
+  }
+
+  Future<Map<String, Map<String, dynamic>>> loadTransactionMetadataMap() async {
+    final raw = await _getString(keyTransactionMetadata);
+    if (raw == null || raw.isEmpty) return {};
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final result = <String, Map<String, dynamic>>{};
+        decoded.forEach((key, value) {
+          if (value is Map<String, dynamic>) {
+            result[key] = value;
+          }
+        });
+        return result;
+      }
+    } catch (e) {
+      debugPrint('Failed decoding transaction metadata: $e');
+    }
+    return {};
+  }
+
   /// Seed awal produk bahan bangunan PT. Dobrak Mandiri untuk mode lokal/offline pertama kali.
   static List<Product> get defaultSeedProducts => const [
         Product(
@@ -227,4 +337,33 @@ class LocalStorageService {
           unit: 'Dus',
         ),
       ];
+}
+
+/// Operasi sinkronisasi produk yang tertunda saat perangkat offline.
+class PendingProductSyncOp {
+  final String opType; // 'create' | 'update'
+  final Product product;
+
+  const PendingProductSyncOp({
+    required this.opType,
+    required this.product,
+  });
+
+  factory PendingProductSyncOp.fromJson(Map<String, dynamic> json) {
+    return PendingProductSyncOp(
+      opType: json['op_type']?.toString() ?? 'create',
+      product: Product.fromJson(
+        json['product'] is Map<String, dynamic>
+            ? json['product'] as Map<String, dynamic>
+            : <String, dynamic>{},
+      ),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'op_type': opType,
+      'product': product.toJson(),
+    };
+  }
 }

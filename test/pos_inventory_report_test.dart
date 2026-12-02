@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:dobrak_mandiri_app/core/config/api_config.dart';
 import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
 import 'package:dobrak_mandiri_app/data/models/product.dart';
 import 'package:dobrak_mandiri_app/data/models/sales_report.dart';
@@ -363,6 +365,376 @@ void main() {
       );
       expect(okRes.isSuccess, isTrue);
       expect(inventoryProvider.findProductById(cat.id)?.stock, equals(3));
+    });
+  });
+
+  group('QA Bug Fixes Regression Tests', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    test('BUG-002 & BUG-011: hides baseUrl on network failure and deduplicates overlapping validation errors', () async {
+      final failingClient = ApiClient(
+        httpClient: MockClient((_) async {
+          throw const SocketException('Failed host lookup');
+        }),
+      );
+
+      await expectLater(
+        () => failingClient.getJson('/stok'),
+        throwsA(
+          isA<ApiNetworkException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              isNot(contains(ApiConfig.baseUrl)),
+              isNot(contains('Failed host lookup')),
+              contains('koneksi internet'),
+            ),
+          ),
+        ),
+      );
+
+      final extracted = ApiClient.extractErrorMessage({
+        'message': 'Jumlah bayar kurang dari total pembayaran.',
+        'errors': {
+          'jumlah_bayar': ['Jumlah bayar kurang dari total.'],
+        },
+      }, 422);
+      expect(extracted, equals('Jumlah bayar kurang dari total pembayaran.'));
+      expect(extracted, isNot(contains('•')));
+    });
+
+    test('BUG-006: queues offline created product and auto-syncs to server when online', () async {
+      final storage = LocalStorageService();
+      await storage.saveSession(
+        const UserSession(
+          token: 'inv-token',
+          name: 'Staf Gudang',
+          email: 'gudang@test.local',
+          rawRole: 'GUDANG',
+        ),
+      );
+
+      var isOnline = false;
+      final serverProducts = <Map<String, dynamic>>[
+        {
+          'id_produk': 1,
+          'kode_sku': 'SKU-QA-001',
+          'nama_produk': 'Semen Uji QA 40kg',
+          'kategori': 'Bahan Bangunan',
+          'harga': 70000,
+          'kuantitas': 10,
+          'stok_minimum': 5,
+          'satuan': 'Sak',
+        },
+      ];
+
+      final mockHttp = MockClient((request) async {
+        if (!isOnline) {
+          throw const SocketException('No internet');
+        }
+        if (request.url.path.endsWith('/kategori')) {
+          return http.Response(
+            jsonEncode([
+              {'id_kategori': 1, 'nama_kategori': 'Bahan Bangunan'},
+              {'id_kategori': 2, 'nama_kategori': 'Cat & Pelapis'},
+            ]),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/stok') && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({'success': true, 'data': serverProducts}),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/stok') && request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final created = {
+            'id_produk': 99,
+            'kode_sku': body['kode_sku'],
+            'nama_produk': body['nama_produk'],
+            'id_kategori': body['id_kategori'],
+            'harga': body['harga'],
+            'kuantitas': body['kuantitas'],
+            'stok_minimum': body['stok_minimum'],
+            'satuan': body['satuan'],
+          };
+          serverProducts.add(created);
+          return http.Response(
+            jsonEncode({'success': true, 'data': created}),
+            201,
+          );
+        }
+        return http.Response(jsonEncode({'success': true}), 200);
+      });
+
+      final repo = InventoryRepository(
+        stockService: StockService(
+          apiClient: ApiClient(httpClient: mockHttp),
+          localStorage: storage,
+        ),
+        localStorage: storage,
+      );
+
+      // Saat offline, tambah produk disimpan ke lokal & antrean sinkronisasi
+      final addRes = await repo.addProduct(
+        const Product(
+          id: 0,
+          sku: 'SKU-QA-003',
+          name: 'Cat Uji QA 1kg',
+          category: 'Cat & Pelapis',
+          price: 15000,
+          stock: 2,
+          minStock: 5,
+          unit: 'Kaleng',
+        ),
+      );
+      expect(addRes.isSuccess, isTrue);
+      expect(addRes.isOfflineMode, isTrue);
+      expect(repo.hasPendingSync, isTrue);
+
+      // Refresh saat masih offline tetap mempertahankan produk baru
+      await repo.loadProducts();
+      expect(repo.products.any((p) => p.sku == 'SKU-QA-003'), isTrue);
+
+      // Koneksi kembali aktif -> loadProducts otomatis mengirim antrean ke server
+      isOnline = true;
+      final syncRes = await repo.loadProducts();
+      expect(syncRes.isSuccess, isTrue);
+      expect(repo.hasPendingSync, isFalse);
+      expect(serverProducts.any((p) => p['kode_sku'] == 'SKU-QA-003'), isTrue);
+
+      final syncedCat = repo.products.firstWhere((p) => p.sku == 'SKU-QA-003');
+      expect(syncedCat.id, equals(99));
+      // BUG-008: kategori id_kategori=2 dipetakan kembali ke "Cat & Pelapis"
+      expect(syncedCat.category, equals('Cat & Pelapis'));
+    });
+
+    test('BUG-010, BUG-012 & BUG-014: Uang Pas checkout succeeds, converts UTC to local, preserves discount/customer & hydrates top products', () async {
+      final storage = LocalStorageService();
+      await storage.saveSession(
+        const UserSession(
+          token: 'kasir-token',
+          name: 'Kasir Uji',
+          email: 'kasir@test.local',
+          rawRole: 'KASIR',
+        ),
+      );
+
+      var postAttempts = 0;
+      final mockHttp = MockClient((request) async {
+        if (request.url.path.endsWith('/stok') && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id_produk': 1,
+                  'kode_sku': 'SKU-QA-001',
+                  'nama_produk': 'Semen Uji QA 40kg',
+                  'kategori': 'Bahan Bangunan',
+                  'harga': 70000,
+                  'kuantitas': 12,
+                  'satuan': 'Sak',
+                },
+                {
+                  'id_produk': 2,
+                  'kode_sku': 'SKU-QA-002',
+                  'nama_produk': 'Paku Uji QA 5cm',
+                  'kategori': 'Perkakas & Hardware',
+                  'harga': 20000,
+                  'kuantitas': 50,
+                  'satuan': 'Kg',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/kategori')) {
+          return http.Response(jsonEncode(['Bahan Bangunan', 'Perkakas & Hardware']), 200);
+        }
+        if (request.url.path.endsWith('/transaksi') && request.method == 'POST') {
+          postAttempts++;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final paid = (body['jumlah_bayar'] as num).toInt();
+          // Simulasikan backend yang menolak pembayaran < grossSubtotal (200.000)
+          if (paid < 200000) {
+            return http.Response(
+              jsonEncode({
+                'success': false,
+                'message': 'Jumlah bayar kurang dari total pembayaran.',
+                'errors': {
+                  'jumlah_bayar': ['Jumlah bayar kurang dari total.'],
+                },
+              }),
+              422,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id_transaksi': 601,
+                'nomor_struk': 'INV/2026/12/0006',
+              },
+            }),
+            201,
+          );
+        }
+        if (request.url.path.endsWith('/transaksi') && request.method == 'GET') {
+          // Simulasikan daftar transaksi server tanpa array detail & tanpa nama_pelanggan/diskon
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id_transaksi': 601,
+                  'nomor_struk': 'INV/2026/12/0006',
+                  'created_at': '2026-12-01T07:40:00.000000Z',
+                  'total_pembayaran': 200000,
+                  'jenis_pembayaran': 'TUNAI',
+                  'kembalian': 0,
+                },
+                {
+                  'id_transaksi': 602,
+                  'nomor_struk': 'INV/2026/12/0007',
+                  'created_at': '2026-12-01T08:00:00.000000Z',
+                  'total_pembayaran': 70000,
+                  'jenis_pembayaran': 'TRANSFER',
+                  'kembalian': 0,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/transaksi/602') && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id_transaksi': 602,
+                'nomor_struk': 'INV/2026/12/0007',
+                'created_at': '2026-12-01T08:00:00.000000Z',
+                'total_pembayaran': 70000,
+                'jenis_pembayaran': 'TRANSFER',
+                'detail': [
+                  {
+                    'id_produk': 1,
+                    'jumlah': 1,
+                    'harga': 70000,
+                    'produk': {'nama_produk': 'Semen Uji QA 40kg', 'satuan': 'Sak'},
+                  },
+                ],
+              },
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/transaksi/601') && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id_transaksi': 601,
+                'nomor_struk': 'INV/2026/12/0006',
+                'created_at': '2026-12-01T07:40:00.000000Z',
+                'total_pembayaran': 200000,
+                'jenis_pembayaran': 'TUNAI',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true}), 200);
+      });
+
+      final apiClient = ApiClient(httpClient: mockHttp);
+      final invRepo = InventoryRepository(
+        stockService: StockService(apiClient: apiClient, localStorage: storage),
+        localStorage: storage,
+      );
+      final trxRepo = TransactionRepository(
+        transactionService: TransactionService(
+          apiClient: apiClient,
+          localStorage: storage,
+        ),
+        localStorage: storage,
+        inventoryRepository: invRepo,
+      );
+
+      await invRepo.loadProducts();
+      final pos = PosProvider(
+        inventoryRepository: invRepo,
+        transactionRepository: trxRepo,
+      );
+
+      final semen = invRepo.products[0];
+      final paku = invRepo.products[1];
+      pos.setItemQuantity(semen, 2);
+      pos.setItemDiscount(
+        productId: semen.id,
+        type: DiscountType.nominal,
+        value: 10000,
+      );
+      pos.setItemQuantity(paku, 3);
+      pos.setItemDiscount(
+        productId: paku.id,
+        type: DiscountType.percent,
+        value: 10,
+      );
+      pos.setGlobalDiscount(type: DiscountType.percent, value: 10);
+
+      expect(pos.grandTotal.round(), equals(183816));
+
+      // Bayar dengan Uang Pas (183.816)
+      final checkoutRes = await pos.checkout(
+        paymentMethod: PaymentMethod.cash,
+        cashPaid: 183816,
+        customerName: 'Proyek Pak Andi',
+      );
+      expect(checkoutRes.isSuccess, isTrue);
+      expect(postAttempts, equals(2));
+      expect(checkoutRes.transaction?.grandTotal, equals(183816));
+      expect(checkoutRes.transaction?.cashPaid, equals(183816));
+      expect(checkoutRes.transaction?.change, equals(0));
+
+      // Muat ulang transaksi dari server (simulasi buka Riwayat / Laporan)
+      await trxRepo.loadTransactions();
+
+      final loaded601 = trxRepo.transactions.firstWhere((t) => t.id == 601);
+      final detail601 = await trxRepo.fetchTransactionDetail(loaded601);
+      expect(detail601?.customerName, equals('Proyek Pak Andi'));
+      expect(detail601?.totalItemDiscount, equals(16000.0));
+      expect(detail601?.globalDiscountAmount, equals(18400.0));
+      expect(detail601?.grandTotal, equals(183816.0));
+
+      // Timestamp UTC harus terkonversi ke waktu lokal device (isUtc == false)
+      final expectedLocal = DateTime.parse('2026-12-01T07:40:00.000000Z').toLocal();
+      expect(detail601?.timestamp.isUtc, isFalse);
+      expect(detail601?.timestamp.hour, equals(expectedLocal.hour));
+
+      // BUG-014: Transaksi 602 yang list-nya tanpa detail ter-hydrate lewat /transaksi/602
+      final report = SalesReport.fromTransactions(
+        allTransactions: trxRepo.transactions,
+        period: ReportPeriod.daily,
+        referenceDate: expectedLocal,
+      );
+      expect(
+        report.topProducts.any((p) => p.name == 'Barang Pesanan'),
+        isFalse,
+      );
+      expect(
+        report.topProducts.any((p) => p.name == 'Semen Uji QA 40kg'),
+        isTrue,
+      );
+      expect(
+        report.topProducts.any((p) => p.name == 'Paku Uji QA 5cm'),
+        isTrue,
+      );
     });
   });
 }

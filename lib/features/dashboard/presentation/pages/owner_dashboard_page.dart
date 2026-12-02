@@ -8,6 +8,7 @@ import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashb
 import 'package:dobrak_mandiri_app/features/inventory/presentation/pages/inventory_list_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/sales_report_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/transaction_history_page.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/report_date_picker.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_bar_chart.dart';
 import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
@@ -42,66 +43,82 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
   }
 
   Future<void> _selectDate(BuildContext context, ReportProvider report) async {
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await pickReportDate(
+      context,
+      period: report.selectedPeriod,
       initialDate: report.selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
     );
     if (picked != null) {
       report.setReferenceDate(picked);
     }
   }
 
+  String _formatPeriodButtonLabel(ReportProvider report) {
+    if (report.selectedPeriod == ReportPeriod.weekly) {
+      final monday = weekMondayOf(report.selectedDate);
+      final sunday = monday.add(const Duration(days: 6));
+      return '${DateFormatter.formatDate(monday)} - ${DateFormatter.formatDate(sunday)}';
+    }
+    if (report.selectedPeriod == ReportPeriod.monthly) {
+      return DateFormatter.formatMonthYear(report.selectedDate);
+    }
+    return DateFormatter.formatDate(report.selectedDate);
+  }
+
   void _showTeamAccessModal(BuildContext context) {
     final session = context.read<AuthProvider>().session;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Hak Akses Peran Sistem POS',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              'Sesi Aktif: ${session?.name ?? 'Manager'} (${session?.role.displayLabel ?? 'MANAGER'})',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const Divider(height: 22),
-            const _RoleTile(
-              'Kasir Toko',
-              'Transaksi POS, Diskon, Pembayaran Manual, & Nota Faktur',
-              'KASIR',
-              AppTheme.primaryGreen,
-            ),
-            const _RoleTile(
-              'Staf Gudang / Inventaris',
-              'Kelola Produk, Stok Masuk/Keluar, & Peringatan Menipis',
-              'INVENTORY',
-              AppTheme.infoBlue,
-            ),
-            const _RoleTile(
-              'Owner / Manager',
-              'Monitoring Omset Harian/Bulanan, Audit Transaksi & Stok',
-              'MANAGER',
-              AppTheme.purpleAccent,
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(sheetContext),
-                child: const Text('TUTUP'),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Hak Akses Peran Sistem POS',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-            ),
-          ],
+              Text(
+                'Sesi Aktif: ${session?.name ?? 'Manager'} (${session?.role.displayLabel ?? 'MANAGER'})',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const Divider(height: 22),
+              const _RoleTile(
+                'Kasir Toko',
+                'Transaksi POS, Diskon, Pembayaran Manual, & Nota Faktur',
+                'KASIR',
+                AppTheme.primaryGreen,
+              ),
+              const _RoleTile(
+                'Staf Gudang / Inventaris',
+                'Kelola Produk, Stok Masuk/Keluar, & Peringatan Menipis',
+                'INVENTORY',
+                AppTheme.infoBlue,
+              ),
+              const _RoleTile(
+                'Owner / Manager',
+                'Monitoring Omset Harian/Bulanan, Audit Transaksi & Stok',
+                'MANAGER',
+                AppTheme.purpleAccent,
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  child: const Text('TUTUP'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -158,6 +175,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -176,14 +194,41 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Selamat Datang,',
-                              style: TextStyle(fontSize: 12, color: Colors.grey),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                const Text(
+                                  'Selamat Datang,',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.lightGreenBg,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Text(
+                                    'MANAGER',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.primaryGreen,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 4),
                             Text(
                               session?.name ?? 'Manager Toko',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,
@@ -192,32 +237,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                             if (session?.email.isNotEmpty ?? false)
                               Text(
                                 session!.email,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: Colors.grey,
                                 ),
                               ),
                           ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.lightGreenBg,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Text(
-                          'MANAGER',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.primaryGreen,
-                          ),
                         ),
                       ),
                     ],
@@ -276,22 +301,25 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                         ),
                         const Divider(height: 24),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            _KpiStat(
-                              'Transaksi Bulan Ini',
-                              '${monthReport.totalTransactions} Struk',
-                              AppTheme.infoBlue,
+                            Expanded(
+                              child: _KpiStat(
+                                'Transaksi Bulan Ini',
+                                '${monthReport.totalTransactions} Struk',
+                                AppTheme.infoBlue,
+                              ),
                             ),
                             Container(
                               height: 28,
                               width: 1,
                               color: Colors.grey.shade300,
                             ),
-                            _KpiStat(
-                              'SKU Gudang',
-                              '${inventory.totalSku} Item',
-                              AppTheme.purpleAccent,
+                            Expanded(
+                              child: _KpiStat(
+                                'SKU Gudang',
+                                '${inventory.totalSku} Item',
+                                AppTheme.purpleAccent,
+                              ),
                             ),
                           ],
                         ),
@@ -306,8 +334,11 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
                             const Text(
                               'Grafik Tren Penjualan',
@@ -321,9 +352,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                                   _selectDate(context, reportProvider),
                               icon: const Icon(Icons.calendar_today, size: 14),
                               label: Text(
-                                DateFormatter.formatDate(
-                                  reportProvider.selectedDate,
-                                ),
+                                _formatPeriodButtonLabel(reportProvider),
                                 style: const TextStyle(fontSize: 12),
                               ),
                               style: OutlinedButton.styleFrom(
@@ -374,15 +403,8 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount:
-                      MediaQuery.sizeOf(context).width >= 700 ? 4 : 2,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                  childAspectRatio: 1.15,
-                  children: [
+                ResponsiveMenuGrid(
+                  items: [
                     DashboardMenuCard(
                       title: 'Cek Stok',
                       subtitle: 'Lihat & kelola stok',
@@ -439,12 +461,14 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Peringatan Stok Menipis (${lowItems.length} Item)',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.warningOrange,
+                      Expanded(
+                        child: Text(
+                          'Peringatan Stok Menipis (${lowItems.length} Item)',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.warningOrange,
+                          ),
                         ),
                       ),
                       TextButton(

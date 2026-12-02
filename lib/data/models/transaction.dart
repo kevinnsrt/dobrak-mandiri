@@ -57,6 +57,12 @@ class Transaction {
 
   bool get isCancelled => status.toLowerCase().contains('batal');
 
+  bool get hasSyntheticSummaryItem =>
+      items.length == 1 &&
+      items.first.productId == 0 &&
+      items.first.sku == '-' &&
+      items.first.productName == 'Barang Pesanan';
+
   Transaction copyWith({
     int? id,
     String? invoiceNumber,
@@ -104,8 +110,9 @@ class Transaction {
   }
 
   factory Transaction.fromJson(Map<String, dynamic> json) {
-    final id = (json['id_transaksi'] as num?)?.toInt() ??
-        (json['id'] as num?)?.toInt() ??
+    final id = _parseInt(
+          json['id_transaksi'] ?? json['id'],
+        ) ??
         DateTime.now().millisecondsSinceEpoch;
 
     final invoiceNumber = json['nomor_struk']?.toString() ??
@@ -113,13 +120,7 @@ class Transaction {
         json['invoice']?.toString() ??
         'INV/$id';
 
-    DateTime parsedDate = DateTime.now();
-    final dateStr = json['updated_at']?.toString() ??
-        json['tanggal_transaksi']?.toString() ??
-        json['created_at']?.toString();
-    if (dateStr != null && dateStr.isNotEmpty) {
-      parsedDate = DateTime.tryParse(dateStr) ?? DateTime.now();
-    }
+    final parsedDate = _parseApiTimestamp(json);
 
     final pengguna = json['pengguna'] is Map<String, dynamic>
         ? json['pengguna'] as Map<String, dynamic>
@@ -129,10 +130,23 @@ class Transaction {
         json['nama_kasir']?.toString() ??
         'Kasir Toko';
 
-    final customerName = json['nama_pelanggan']?.toString();
+    final rawCustomer = json['nama_pelanggan']?.toString() ??
+        json['customer_name']?.toString() ??
+        json['nama_pembeli']?.toString() ??
+        json['pelanggan']?.toString();
+    final customerName = (rawCustomer != null &&
+            rawCustomer.trim().isNotEmpty &&
+            rawCustomer.trim().toLowerCase() != 'null')
+        ? rawCustomer.trim()
+        : null;
 
     final List<TransactionItem> parsedItems = [];
-    final detailList = json['detail'] ?? json['items'] ?? json['details'];
+    final detailList = json['detail'] ??
+        json['items'] ??
+        json['details'] ??
+        json['detail_transaksi'] ??
+        json['transaksi_detail'] ??
+        json['rincian'];
     if (detailList is List) {
       for (final raw in detailList) {
         if (raw is Map<String, dynamic>) {
@@ -150,28 +164,32 @@ class Transaction {
       (sum, item) => sum + item.discountAmount,
     );
 
-    final rawTotal = (json['grand_total'] as num?)?.toDouble() ??
-        (json['total_pembayaran'] as num?)?.toDouble() ??
-        (json['total'] as num?)?.toDouble();
+    final rawTotal = _parseDouble(
+      json['grand_total'] ?? json['total_pembayaran'] ?? json['total'],
+    );
 
-    final subtotal = (json['subtotal'] as num?)?.toDouble() ??
-        (grossFromItems > 0 ? grossFromItems - itemDiscountFromItems : (rawTotal ?? 0.0));
+    final subtotal = _parseDouble(json['subtotal']) ??
+        (grossFromItems > 0
+            ? grossFromItems - itemDiscountFromItems
+            : (rawTotal ?? 0.0));
 
     final globalDiscountType =
         DiscountType.fromString(json['jenis_diskon_global']?.toString());
     final globalDiscountValue =
-        (json['nilai_diskon_global'] as num?)?.toDouble() ?? 0.0;
+        _parseDouble(json['nilai_diskon_global']) ?? 0.0;
     final globalDiscountAmount =
-        (json['diskon_global'] as num?)?.toDouble() ?? 0.0;
+        _parseDouble(json['diskon_global']) ?? 0.0;
 
     final totalItemDiscount =
-        (json['diskon_item'] as num?)?.toDouble() ?? itemDiscountFromItems;
+        _parseDouble(json['diskon_item'] ?? json['total_diskon_item']) ??
+            itemDiscountFromItems;
 
-    final grossSubtotal =
-        (json['subtotal_kotor'] as num?)?.toDouble() ??
-            (grossFromItems > 0 ? grossFromItems : subtotal + totalItemDiscount + globalDiscountAmount);
+    final grossSubtotal = _parseDouble(json['subtotal_kotor']) ??
+        (grossFromItems > 0
+            ? grossFromItems
+            : subtotal + totalItemDiscount + globalDiscountAmount);
 
-    final ppn = (json['ppn'] as num?)?.toDouble() ?? 0.0;
+    final ppn = _parseDouble(json['ppn'] ?? json['pajak']) ?? 0.0;
     final grandTotal = rawTotal ?? (subtotal + ppn);
 
     final paymentMethod = PaymentMethod.fromString(
@@ -181,12 +199,18 @@ class Transaction {
           json['payment_method']?.toString(),
     );
 
-    final transferReference = json['referensi_transfer']?.toString() ??
-        json['catatan_pembayaran']?.toString();
+    final rawTransferRef = json['referensi_transfer']?.toString() ??
+        json['catatan_pembayaran']?.toString() ??
+        json['no_referensi']?.toString();
+    final transferReference = (rawTransferRef != null &&
+            rawTransferRef.trim().isNotEmpty &&
+            rawTransferRef.trim().toLowerCase() != 'null')
+        ? rawTransferRef.trim()
+        : null;
 
-    final change = (json['kembalian'] as num?)?.toDouble() ?? 0.0;
-    final cashPaid = (json['jumlah_bayar'] as num?)?.toDouble() ??
-        (grandTotal + change);
+    final change = _parseDouble(json['kembalian']) ?? 0.0;
+    final cashPaid =
+        _parseDouble(json['jumlah_bayar']) ?? (grandTotal + change);
 
     final status = json['status']?.toString() ?? 'Lunas';
     final isSynced = json['is_synced'] as bool? ?? true;
@@ -223,6 +247,50 @@ class Transaction {
       status: status,
       isSynced: isSynced,
     );
+  }
+
+  static int? _parseInt(dynamic val) {
+    if (val is int) return val;
+    if (val is num) return val.toInt();
+    if (val is String) return int.tryParse(val.trim());
+    return null;
+  }
+
+  static double? _parseDouble(dynamic val) {
+    if (val is double) return val;
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val.trim());
+    return null;
+  }
+
+  static DateTime _parseApiTimestamp(Map<String, dynamic> json) {
+    final candidates = [
+      json['tanggal_transaksi']?.toString(),
+      json['created_at']?.toString(),
+      json['updated_at']?.toString(),
+    ];
+
+    // Prioritaskan string yang membawa informasi zona waktu eksplisit (mis. 'Z' / '+00:00')
+    // agar konversi ke zona waktu lokal pengguna (WIB / UTC+7) selalu akurat.
+    for (final raw in candidates) {
+      if (raw == null || raw.trim().isEmpty) continue;
+      final trimmed = raw.trim();
+      final hasTz = trimmed.endsWith('Z') ||
+          trimmed.endsWith('z') ||
+          RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(trimmed);
+      if (hasTz) {
+        final parsed = DateTime.tryParse(trimmed);
+        if (parsed != null) return parsed.toLocal();
+      }
+    }
+
+    for (final raw in candidates) {
+      if (raw == null || raw.trim().isEmpty) continue;
+      final parsed = DateTime.tryParse(raw.trim());
+      if (parsed != null) return parsed.toLocal();
+    }
+
+    return DateTime.now();
   }
 
   Map<String, dynamic> toJson() {

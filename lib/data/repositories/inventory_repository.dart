@@ -5,6 +5,7 @@ import 'package:dobrak_mandiri_app/data/models/transaction_item.dart';
 import 'package:dobrak_mandiri_app/data/services/api_client.dart';
 import 'package:dobrak_mandiri_app/data/services/local_storage_service.dart';
 import 'package:dobrak_mandiri_app/data/services/stock_service.dart';
+import 'package:flutter/foundation.dart';
 
 class StockValidationResult {
   final bool isValid;
@@ -46,11 +47,15 @@ class InventoryRepository {
   List<String> _categories = List<String>.from(AppConstants.defaultCategories);
   bool _isOfflineFallback = false;
   String? _lastSyncMessage;
+  int _pendingSyncCount = 0;
+  bool _isSyncingPending = false;
 
   List<Product> get products => List.unmodifiable(_products);
   List<String> get categories => List.unmodifiable(_categories);
   bool get isOfflineFallback => _isOfflineFallback;
   String? get lastSyncMessage => _lastSyncMessage;
+  int get pendingSyncCount => _pendingSyncCount;
+  bool get hasPendingSync => _pendingSyncCount > 0;
 
   Product? findProductByIdOrSku({int? id, String? sku}) {
     for (final p in _products) {
@@ -60,7 +65,76 @@ class InventoryRepository {
     return null;
   }
 
-  /// Muat stok dari API REST, dengan fallback database lokal jika jaringan offline atau sesi demo.
+  /// Sinkronkan seluruh produk baru atau perubahan stok yang tertunda saat offline ke server.
+  Future<bool> syncPendingProducts() async {
+    if (_isSyncingPending) return false;
+    final session = await _localStorage.loadSession();
+    if (session?.isLocalDemo ?? false) return true;
+
+    final pending = await _localStorage.loadPendingProductOps();
+    _pendingSyncCount = pending.length;
+    if (pending.isEmpty) return true;
+
+    _isSyncingPending = true;
+    try {
+      final remaining = <PendingProductSyncOp>[];
+      var hitNetworkError = false;
+
+      for (var i = 0; i < pending.length; i++) {
+        final op = pending[i];
+        if (hitNetworkError) {
+          remaining.add(op);
+          continue;
+        }
+
+        try {
+          if (op.opType == 'create') {
+            final created = await _stockService.createProduct(op.product);
+            _upsertLocalProduct(created.id > 0 ? created : op.product);
+          } else {
+            var target = op.product;
+            if (target.id <= 0) {
+              final remote = await _stockService.fetchProducts();
+              final match = remote.where(
+                (p) => p.sku.toLowerCase() == target.sku.toLowerCase(),
+              );
+              if (match.isNotEmpty) {
+                target = target.copyWith(id: match.first.id);
+              }
+            }
+            final updated = await _stockService.updateProduct(target);
+            _upsertLocalProduct(updated.id > 0 ? updated : target);
+          }
+        } on ApiNetworkException {
+          hitNetworkError = true;
+          remaining.add(op);
+        } on ApiHttpException catch (e) {
+          debugPrint(
+            'Pending product sync HTTP error (${op.opType} ${op.product.sku}): ${e.statusCode} ${e.message}',
+          );
+          if (e.statusCode >= 500) {
+            // Error server sementara: pertahankan di antrean untuk dicoba lagi.
+            remaining.add(op);
+          }
+          // Error 4xx (mis. SKU sudah ada di server atau validasi ditolak): keluarkan agar antrean tidak macet.
+        } catch (e) {
+          debugPrint('Pending product sync unexpected error: $e');
+          remaining.add(op);
+        }
+      }
+
+      await _localStorage.savePendingProductOps(remaining);
+      _pendingSyncCount = remaining.length;
+      if (_products.isNotEmpty) {
+        await _localStorage.saveProducts(_products);
+      }
+      return !hitNetworkError && remaining.isEmpty;
+    } finally {
+      _isSyncingPending = false;
+    }
+  }
+
+  /// Muat stok dari API REST, dengan sinkronisasi otomatis data offline tertunda & fallback lokal.
   Future<RepositoryActionResult<List<Product>>> loadProducts() async {
     final session = await _localStorage.loadSession();
     final isDemoSession = session?.isLocalDemo ?? false;
@@ -72,6 +146,8 @@ class InventoryRepository {
     }
 
     try {
+      await syncPendingProducts();
+
       final fetched = await _stockService.fetchProducts();
 
       List<String> fetchedCategories = AppConstants.defaultCategories;
@@ -84,24 +160,31 @@ class InventoryRepository {
         // Tetap gunakan kategori default jika endpoint kategori gagal, tanpa menimpa produk.
       }
 
-      // Selalu sinkronkan dengan hasil server (termasuk jika kosong [] setelah hapus di DB).
-      _products = fetched;
-      await _localStorage.saveProducts(fetched);
+      // Gabungkan item lokal yang masih menunggu sinkronisasi (jika ada) agar tidak hilang.
+      final stillPending = await _localStorage.loadPendingProductOps();
+      _pendingSyncCount = stillPending.length;
+      _products = _mergePendingOpsIntoList(fetched, stillPending);
+      await _localStorage.saveProducts(_products);
 
       _mergeProductCategories(fetchedCategories);
-      _isOfflineFallback = false;
-      _lastSyncMessage = null;
+      _isOfflineFallback = stillPending.isNotEmpty;
+      _lastSyncMessage = stillPending.isNotEmpty
+          ? '${stillPending.length} perubahan produk lokal masih menunggu sinkronisasi ke server.'
+          : null;
 
       return RepositoryActionResult(
         isSuccess: true,
-        message: 'Data stok berhasil disinkronkan dari server.',
+        message: _lastSyncMessage ?? 'Data stok berhasil disinkronkan dari server.',
         data: products,
+        isOfflineMode: stillPending.isNotEmpty,
       );
     } on ApiNetworkException catch (e) {
       return _loadFromLocalStore(reason: e.message);
     } on ApiHttpException catch (e) {
       final local = await _ensureLocalProducts();
-      _products = local;
+      final pending = await _localStorage.loadPendingProductOps();
+      _pendingSyncCount = pending.length;
+      _products = _mergePendingOpsIntoList(local, pending);
       _mergeProductCategories(AppConstants.defaultCategories);
       _isOfflineFallback = true;
       _lastSyncMessage = e.message;
@@ -113,21 +196,50 @@ class InventoryRepository {
         isOfflineMode: true,
       );
     } catch (e) {
-      return _loadFromLocalStore(reason: 'Gagal memuat stok: $e');
+      debugPrint('Unexpected error loading products: $e');
+      return _loadFromLocalStore(
+        reason: 'Gagal terhubung ke server. Menampilkan data stok lokal.',
+      );
     }
+  }
+
+  List<Product> _mergePendingOpsIntoList(
+    List<Product> baseList,
+    List<PendingProductSyncOp> pendingOps,
+  ) {
+    if (pendingOps.isEmpty) return baseList;
+    final merged = List<Product>.from(baseList);
+    for (final op in pendingOps) {
+      final idx = merged.indexWhere(
+        (p) =>
+            (op.product.id > 0 && p.id == op.product.id) ||
+            p.sku.toLowerCase() == op.product.sku.toLowerCase(),
+      );
+      if (idx != -1) {
+        merged[idx] = op.product;
+      } else {
+        merged.insert(0, op.product);
+      }
+    }
+    return merged;
   }
 
   Future<RepositoryActionResult<List<Product>>> _loadFromLocalStore({
     required String reason,
   }) async {
-    _products = await _ensureLocalProducts();
+    final cached = await _ensureLocalProducts();
+    final pending = await _localStorage.loadPendingProductOps();
+    _pendingSyncCount = pending.length;
+    _products = _mergePendingOpsIntoList(cached, pending);
     _mergeProductCategories(AppConstants.defaultCategories);
     _isOfflineFallback = true;
-    _lastSyncMessage = reason;
+    _lastSyncMessage = pending.isNotEmpty
+        ? '$reason (${pending.length} data menunggu sinkronisasi)'
+        : reason;
 
     return RepositoryActionResult(
       isSuccess: true,
-      message: reason,
+      message: _lastSyncMessage!,
       data: products,
       isOfflineMode: true,
     );
@@ -237,6 +349,7 @@ class InventoryRepository {
         _products = [saved, ..._products];
         _mergeProductCategories(_categories);
         await _localStorage.saveProducts(_products);
+        await syncPendingProducts();
 
         return RepositoryActionResult(
           isSuccess: true,
@@ -246,7 +359,7 @@ class InventoryRepository {
       } on ApiHttpException catch (e) {
         return RepositoryActionResult(isSuccess: false, message: e.message);
       } on ApiNetworkException {
-        // Lanjutkan ke penyimpanan lokal jika server offline.
+        // Lanjutkan ke penyimpanan lokal & antrean sinkronisasi jika server offline.
       }
     }
 
@@ -257,10 +370,19 @@ class InventoryRepository {
     _mergeProductCategories(_categories);
     _isOfflineFallback = true;
     await _localStorage.saveProducts(_products);
+    if (!isDemoSession) {
+      await _localStorage.enqueuePendingProductOp(
+        PendingProductSyncOp(opType: 'create', product: localCreated),
+      );
+      _pendingSyncCount = (await _localStorage.loadPendingProductOps()).length;
+      _lastSyncMessage =
+          '$_pendingSyncCount perubahan produk lokal menunggu sinkronisasi ke server.';
+    }
 
     return RepositoryActionResult(
       isSuccess: true,
-      message: 'Produk "${localCreated.name}" disimpan di database lokal.',
+      message:
+          'Produk "${localCreated.name}" disimpan di database lokal dan akan disinkronkan saat koneksi kembali.',
       data: localCreated,
       isOfflineMode: true,
     );
@@ -283,6 +405,7 @@ class InventoryRepository {
         final updated = await _stockService.updateProduct(product);
         _upsertLocalProduct(updated.id > 0 ? updated : product);
         await _localStorage.saveProducts(_products);
+        await syncPendingProducts();
 
         return RepositoryActionResult(
           isSuccess: true,
@@ -292,17 +415,26 @@ class InventoryRepository {
       } on ApiHttpException catch (e) {
         return RepositoryActionResult(isSuccess: false, message: e.message);
       } on ApiNetworkException {
-        // Fallback lokal jika jaringan offline.
+        // Fallback lokal & antrean sinkronisasi jika jaringan offline.
       }
     }
 
     _upsertLocalProduct(product);
     _isOfflineFallback = true;
     await _localStorage.saveProducts(_products);
+    if (!isDemoSession) {
+      await _localStorage.enqueuePendingProductOp(
+        PendingProductSyncOp(opType: 'update', product: product),
+      );
+      _pendingSyncCount = (await _localStorage.loadPendingProductOps()).length;
+      _lastSyncMessage =
+          '$_pendingSyncCount perubahan produk lokal menunggu sinkronisasi ke server.';
+    }
 
     return RepositoryActionResult(
       isSuccess: true,
-      message: 'Perubahan "${product.name}" disimpan secara lokal.',
+      message:
+          'Perubahan "${product.name}" disimpan secara lokal dan akan disinkronkan saat koneksi kembali.',
       data: product,
       isOfflineMode: true,
     );

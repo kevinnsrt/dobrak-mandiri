@@ -59,6 +59,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -121,12 +122,14 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: ['Semua', 'Tunai', 'Transfer Manual'].map((method) {
-                      final isSelected = _methodFilter == method;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: ['Semua', 'Tunai', 'Transfer Manual'].map((method) {
+                        final isSelected = _methodFilter == method;
+                        return ChoiceChip(
                           label: Text(method),
                           selected: isSelected,
                           selectedColor: AppTheme.primaryGreen,
@@ -140,9 +143,9 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
                           ),
                           onSelected: (_) =>
                               setState(() => _methodFilter = method),
-                        ),
-                      );
-                    }).toList(),
+                        );
+                      }).toList(),
+                    ),
                   ),
                 ],
               ),
@@ -240,45 +243,57 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
                                           mainAxisAlignment:
                                               MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Row(
-                                              children: [
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 4,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.grey.shade100,
-                                                    borderRadius:
-                                                        BorderRadius.circular(6),
-                                                  ),
-                                                  child: Text(
-                                                    trx.paymentMethod.label,
-                                                    style: const TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.bold,
+                                            Expanded(
+                                              child: Wrap(
+                                                spacing: 8,
+                                                runSpacing: 4,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                children: [
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.grey.shade100,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              6),
+                                                    ),
+                                                    child: Text(
+                                                      trx.paymentMethod.label,
+                                                      style: const TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Text(
-                                                  '${trx.totalItemQuantity} Unit',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: Colors.grey.shade600,
+                                                  Text(
+                                                    '${trx.totalItemQuantity} Unit',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      color:
+                                                          Colors.grey.shade600,
+                                                    ),
                                                   ),
-                                                ),
-                                              ],
-                                            ),
-                                            Text(
-                                              CurrencyFormatter.formatRupiah(
-                                                trx.grandTotal,
+                                                ],
                                               ),
-                                              style: const TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppTheme.primaryGreen,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                CurrencyFormatter.formatRupiah(
+                                                  trx.grandTotal,
+                                                ),
+                                                textAlign: TextAlign.end,
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: AppTheme.primaryGreen,
+                                                ),
                                               ),
                                             ),
                                           ],
