@@ -5,6 +5,7 @@ import 'package:dobrak_mandiri_app/data/repositories/inventory_repository.dart';
 import 'package:dobrak_mandiri_app/data/services/api_client.dart';
 import 'package:dobrak_mandiri_app/data/services/local_storage_service.dart';
 import 'package:dobrak_mandiri_app/data/services/transaction_service.dart';
+import 'package:flutter/foundation.dart';
 
 class CheckoutResult {
   final bool isSuccess;
@@ -61,13 +62,64 @@ class TransactionRepository {
     }
 
     try {
+      // Sinkronkan transaksi offline yang belum terkirim ke server (jika ada).
+      final unsyncedLocal = localCached.where((t) => !t.isSynced).toList();
+      final stillUnsynced = <Transaction>[];
+      for (final offlineTrx in unsyncedLocal) {
+        try {
+          final res = await _transactionService.createTransaction(
+            transaction: offlineTrx,
+          );
+          final serverId = (res['id_transaksi'] as num?)?.toInt() ??
+              (res['id'] as num?)?.toInt() ??
+              offlineTrx.id;
+          final serverInvoice = res['nomor_struk']?.toString() ??
+              res['nomor_faktur']?.toString() ??
+              res['invoice']?.toString() ??
+              offlineTrx.invoiceNumber;
+          final syncedTrx = offlineTrx.copyWith(
+            id: serverId,
+            invoiceNumber: serverInvoice,
+            isSynced: true,
+          );
+          await _localStorage.saveTransactionMetadata(syncedTrx);
+        } on ApiNetworkException {
+          stillUnsynced.add(offlineTrx);
+        } catch (e) {
+          debugPrint('Gagal sinkron transaksi offline ${offlineTrx.invoiceNumber}: $e');
+          stillUnsynced.add(offlineTrx);
+        }
+      }
+
       final remoteList = await _transactionService.fetchTransactions();
-      final unsyncedLocal =
-          localCached.where((t) => !t.isSynced).toList();
+      final metadataMap = await _localStorage.loadTransactionMetadataMap();
+      final cachedById = {for (final t in localCached) if (t.id > 0) t.id: t};
+      final cachedByInv = {
+        for (final t in localCached)
+          if (t.invoiceNumber.isNotEmpty) t.invoiceNumber: t,
+      };
+
+      // Hydrate detail produk aktual jika endpoint daftar /transaksi tidak menyertakan array detail.
+      final hydratedRemote = await _hydrateMissingDetails(
+        remoteList: remoteList,
+        metadataMap: metadataMap,
+        cachedById: cachedById,
+        cachedByInv: cachedByInv,
+      );
+
+      final mergedRemote = hydratedRemote.map((trx) {
+        final savedMeta = _lookupSavedTransaction(
+          trx,
+          metadataMap: metadataMap,
+          cachedById: cachedById,
+          cachedByInv: cachedByInv,
+        );
+        return _mergeWithSavedMetadata(trx, savedMeta);
+      }).toList();
 
       final merged = <Transaction>[
-        ...unsyncedLocal,
-        ...remoteList,
+        ...stillUnsynced,
+        ...mergedRemote,
       ];
       _transactions = _sortByNewest(merged);
       await _localStorage.saveTransactions(_transactions);
@@ -103,9 +155,10 @@ class TransactionRepository {
         isOfflineMode: true,
       );
     } catch (e) {
+      debugPrint('Unexpected error loading transactions: $e');
       _transactions = _sortByNewest(localCached);
       _isOfflineFallback = true;
-      _lastSyncMessage = 'Gagal memuat transaksi: $e';
+      _lastSyncMessage = 'Gagal memuat riwayat transaksi dari server.';
 
       return RepositoryActionResult(
         isSuccess: false,
@@ -114,6 +167,122 @@ class TransactionRepository {
         isOfflineMode: true,
       );
     }
+  }
+
+  Future<List<Transaction>> _hydrateMissingDetails({
+    required List<Transaction> remoteList,
+    required Map<String, Map<String, dynamic>> metadataMap,
+    required Map<int, Transaction> cachedById,
+    required Map<String, Transaction> cachedByInv,
+  }) async {
+    final result = List<Transaction>.from(remoteList);
+    final indicesToFetch = <int>[];
+
+    for (var i = 0; i < result.length; i++) {
+      final trx = result[i];
+      if (!trx.hasSyntheticSummaryItem || trx.id <= 0) continue;
+      final saved = _lookupSavedTransaction(
+        trx,
+        metadataMap: metadataMap,
+        cachedById: cachedById,
+        cachedByInv: cachedByInv,
+      );
+      if (saved != null && !saved.hasSyntheticSummaryItem) continue;
+      indicesToFetch.add(i);
+    }
+
+    const batchSize = 6;
+    for (var start = 0; start < indicesToFetch.length; start += batchSize) {
+      final end = (start + batchSize).clamp(0, indicesToFetch.length);
+      final chunk = indicesToFetch.sublist(start, end);
+      await Future.wait(
+        chunk.map((idx) async {
+          final target = result[idx];
+          try {
+            final detail = await _transactionService.fetchTransactionDetail(target.id);
+            if (detail != null && !detail.hasSyntheticSummaryItem) {
+              result[idx] = _mergeWithSavedMetadata(detail, target);
+              await _localStorage.saveTransactionMetadata(result[idx]);
+            }
+          } catch (_) {
+            // Abaikan error per-item agar daftar transaksi tetap tampil.
+          }
+        }),
+      );
+    }
+
+    return result;
+  }
+
+  Transaction? _lookupSavedTransaction(
+    Transaction target, {
+    required Map<String, Map<String, dynamic>> metadataMap,
+    required Map<int, Transaction> cachedById,
+    required Map<String, Transaction> cachedByInv,
+  }) {
+    final metaJson = metadataMap['id:${target.id}'] ??
+        metadataMap['inv:${target.invoiceNumber}'];
+    if (metaJson != null) {
+      try {
+        return Transaction.fromJson(metaJson);
+      } catch (_) {}
+    }
+    return cachedById[target.id] ?? cachedByInv[target.invoiceNumber];
+  }
+
+  Transaction _mergeWithSavedMetadata(
+    Transaction primary,
+    Transaction? fallback,
+  ) {
+    if (fallback == null) return primary;
+
+    final resolvedItems =
+        primary.hasSyntheticSummaryItem && !fallback.hasSyntheticSummaryItem
+            ? fallback.items
+            : primary.items;
+
+    final primaryHasDiscounts =
+        primary.totalItemDiscount > 0 || primary.globalDiscountAmount > 0;
+    final fallbackHasDiscounts =
+        fallback.totalItemDiscount > 0 || fallback.globalDiscountAmount > 0;
+    final shouldRestoreFinancials = !primaryHasDiscounts &&
+        (fallbackHasDiscounts ||
+            (primary.ppn == 0 && fallback.ppn > 0) ||
+            (primary.grandTotal != fallback.grandTotal &&
+                fallback.grandTotal > 0));
+
+    return primary.copyWith(
+      items: resolvedItems,
+      customerName: (primary.customerName != null &&
+              primary.customerName!.isNotEmpty)
+          ? primary.customerName
+          : fallback.customerName,
+      transferReference: (primary.transferReference != null &&
+              primary.transferReference!.isNotEmpty)
+          ? primary.transferReference
+          : fallback.transferReference,
+      grossSubtotal: shouldRestoreFinancials
+          ? fallback.grossSubtotal
+          : primary.grossSubtotal,
+      totalItemDiscount: primary.totalItemDiscount > 0
+          ? primary.totalItemDiscount
+          : fallback.totalItemDiscount,
+      globalDiscountType: shouldRestoreFinancials
+          ? fallback.globalDiscountType
+          : primary.globalDiscountType,
+      globalDiscountValue: shouldRestoreFinancials
+          ? fallback.globalDiscountValue
+          : primary.globalDiscountValue,
+      globalDiscountAmount: primary.globalDiscountAmount > 0
+          ? primary.globalDiscountAmount
+          : fallback.globalDiscountAmount,
+      subtotal: shouldRestoreFinancials ? fallback.subtotal : primary.subtotal,
+      ppn: primary.ppn > 0 ? primary.ppn : fallback.ppn,
+      grandTotal:
+          shouldRestoreFinancials ? fallback.grandTotal : primary.grandTotal,
+      cashPaid: shouldRestoreFinancials ? fallback.cashPaid : primary.cashPaid,
+      change: shouldRestoreFinancials ? fallback.change : primary.change,
+    );
   }
 
   /// Proses checkout POS: validasi stok -> kirim ke server / simpan lokal -> kurangi stok real-time.
@@ -141,10 +310,12 @@ class TransactionRepository {
       );
     }
 
-    // 2. Validasi nominal pembayaran.
+    // 2. Validasi nominal pembayaran (bandingkan dalam satuan Rupiah bulat agar bebas galat floating-point).
+    final roundedGrandTotal = grandTotal.roundToDouble();
     final effectivePaid =
-        paymentMethod == PaymentMethod.cash ? cashPaid : grandTotal;
-    if (paymentMethod == PaymentMethod.cash && effectivePaid < grandTotal) {
+        paymentMethod == PaymentMethod.cash ? cashPaid : roundedGrandTotal;
+    if (paymentMethod == PaymentMethod.cash &&
+        effectivePaid.round() < grandTotal.round()) {
       return const CheckoutResult(
         isSuccess: false,
         message: 'Nominal uang tunai kurang dari total tagihan.',
@@ -152,7 +323,7 @@ class TransactionRepository {
     }
 
     final change = paymentMethod == PaymentMethod.cash
-        ? (effectivePaid - grandTotal).clamp(0.0, double.infinity)
+        ? (effectivePaid - roundedGrandTotal).clamp(0.0, double.infinity)
         : 0.0;
 
     final session = await _localStorage.loadSession();
@@ -211,6 +382,7 @@ class TransactionRepository {
           isSynced: true,
         );
 
+        await _localStorage.saveTransactionMetadata(draftTransaction);
         await _recordCompletedTransaction(draftTransaction);
 
         return CheckoutResult(
@@ -238,30 +410,31 @@ class TransactionRepository {
   }
 
   Future<Transaction?> fetchTransactionDetail(Transaction fallback) async {
+    final metadataMap = await _localStorage.loadTransactionMetadataMap();
+    final savedFallback = _lookupSavedTransaction(
+      fallback,
+      metadataMap: metadataMap,
+      cachedById: {fallback.id: fallback},
+      cachedByInv: {fallback.invoiceNumber: fallback},
+    );
+    final enrichedFallback = _mergeWithSavedMetadata(fallback, savedFallback);
+
     final session = await _localStorage.loadSession();
     if ((session?.isLocalDemo ?? false) || !fallback.isSynced) {
-      return fallback;
+      return enrichedFallback;
     }
 
     try {
       final fetched = await _transactionService.fetchTransactionDetail(fallback.id);
       if (fetched != null) {
-        // Gabungkan data rincian lokal (seperti diskon/referensi) jika backend belum menyimpannya.
-        return fetched.copyWith(
-          totalItemDiscount: fetched.totalItemDiscount > 0
-              ? fetched.totalItemDiscount
-              : fallback.totalItemDiscount,
-          globalDiscountAmount: fetched.globalDiscountAmount > 0
-              ? fetched.globalDiscountAmount
-              : fallback.globalDiscountAmount,
-          transferReference: fetched.transferReference ?? fallback.transferReference,
-          customerName: fetched.customerName ?? fallback.customerName,
-        );
+        final merged = _mergeWithSavedMetadata(fetched, enrichedFallback);
+        await _localStorage.saveTransactionMetadata(merged);
+        return merged;
       }
     } catch (_) {
-      // Kembalikan fallback jika gagal mengambil detail server.
+      // Kembalikan fallback yang sudah diperkaya jika gagal mengambil detail server.
     }
-    return fallback;
+    return enrichedFallback;
   }
 
   Future<void> _recordCompletedTransaction(Transaction completed) async {

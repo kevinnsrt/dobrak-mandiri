@@ -61,19 +61,6 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loginOfflineDemo(UserRole role) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      _session = await _authRepository.loginOfflineDemo(role: role);
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
   Future<void> logout() async {
     _isLoading = true;
     notifyListeners();

@@ -2,6 +2,7 @@ import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/core/utils/date_formatter.dart';
+import 'package:dobrak_mandiri_app/core/widgets/overlay_toast.dart';
 import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
 import 'package:dobrak_mandiri_app/data/models/transaction.dart';
 import 'package:flutter/material.dart';
@@ -20,9 +21,10 @@ class TransactionDetailSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final isCancelled = transaction.isCancelled;
 
-    return Padding(
-      padding: const EdgeInsets.all(20),
+    return SafeArea(
+      top: false,
       child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,10 +212,9 @@ class TransactionDetailSheet extends StatelessWidget {
                         ClipboardData(text: transaction.toReceiptText()),
                       );
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Nota Faktur disalin ke clipboard.'),
-                          ),
+                        showOverlayToast(
+                          context,
+                          'Nota Faktur disalin ke clipboard.',
                         );
                       }
                     },
@@ -257,11 +258,21 @@ class _DetailRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(color: Colors.grey, fontSize: 13),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
           ),
         ],
       ),

@@ -94,9 +94,9 @@ class AuthService {
       return LoginResult(isSuccess: false, message: e.message);
     } catch (e) {
       debugPrint('Unexpected login error: $e');
-      return LoginResult(
+      return const LoginResult(
         isSuccess: false,
-        message: 'Terjadi kesalahan saat login: $e',
+        message: 'Terjadi kesalahan saat memproses login. Silakan coba lagi.',
       );
     }
   }

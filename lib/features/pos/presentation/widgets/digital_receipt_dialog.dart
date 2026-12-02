@@ -2,6 +2,7 @@ import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/core/utils/date_formatter.dart';
+import 'package:dobrak_mandiri_app/core/widgets/overlay_toast.dart';
 import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
 import 'package:dobrak_mandiri_app/data/models/transaction.dart';
 import 'package:flutter/material.dart';
@@ -201,10 +202,9 @@ class DigitalReceiptDialog extends StatelessWidget {
               ClipboardData(text: transaction.toReceiptText()),
             );
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Teks Nota Faktur disalin ke clipboard.'),
-                ),
+              showOverlayToast(
+                context,
+                'Teks Nota Faktur disalin ke clipboard.',
               );
             }
           },

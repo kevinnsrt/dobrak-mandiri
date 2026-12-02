@@ -19,6 +19,7 @@ class InventoryProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isMutating => _isMutating;
   bool get isOfflineFallback => _repository.isOfflineFallback;
+  bool get hasPendingSync => _repository.hasPendingSync;
   String? get statusMessage => _statusMessage ?? _repository.lastSyncMessage;
   bool get hasError => _hasError;
 
@@ -95,5 +96,16 @@ class InventoryProvider extends ChangeNotifier {
   /// Dipanggil setelah checkout POS selesai agar seluruh layar inventaris langsung terbarui.
   void notifyStockSynchronized() {
     notifyListeners();
+  }
+
+  /// Sinkronkan perubahan lokal tertunda saat koneksi internet kembali tersedia.
+  Future<void> syncPendingIfNeeded() async {
+    if (!_repository.hasPendingSync) return;
+    final synced = await _repository.syncPendingProducts();
+    if (synced) {
+      await loadProducts();
+    } else {
+      notifyListeners();
+    }
   }
 }

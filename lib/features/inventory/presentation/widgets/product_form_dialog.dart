@@ -1,4 +1,5 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
+import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/data/models/product.dart';
 import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   late String _selectedUnit;
   late List<String> _categoryOptions;
   late List<String> _unitOptions;
+
+  String? _submitError;
+  String? _skuServerError;
 
   bool get _isEditing => widget.existingProduct != null;
 
@@ -84,6 +88,10 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   }
 
   Future<void> _submit() async {
+    setState(() {
+      _submitError = null;
+      _skuServerError = null;
+    });
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final provider = context.read<InventoryProvider>();
@@ -113,12 +121,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
         SnackBar(content: Text(result.message)),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.message),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
+      final isSkuError = result.message.toLowerCase().contains('sku');
+      setState(() {
+        _submitError = result.message;
+        _skuServerError = isSkuError ? result.message : null;
+      });
     }
   }
 
@@ -140,7 +147,18 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                 TextFormField(
                   controller: _skuController,
                   enabled: !isMutating,
-                  decoration: const InputDecoration(labelText: 'Kode SKU'),
+                  decoration: InputDecoration(
+                    labelText: 'Kode SKU',
+                    errorText: _skuServerError,
+                  ),
+                  onChanged: (_) {
+                    if (_skuServerError != null || _submitError != null) {
+                      setState(() {
+                        _skuServerError = null;
+                        _submitError = null;
+                      });
+                    }
+                  },
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'SKU wajib diisi' : null,
                 ),
@@ -155,6 +173,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedCategory,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Kategori'),
                   items: _categoryOptions
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -191,6 +210,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: _selectedUnit,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Satuan'),
                         items: _unitOptions
                             .map((u) => DropdownMenuItem(value: u, child: Text(u)))
@@ -251,6 +271,41 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                     hintText: 'Contoh: Gudang A - Rak 01',
                   ),
                 ),
+                if (_submitError != null && _skuServerError == null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.dangerBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppTheme.dangerRed.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: AppTheme.dangerRed,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _submitError!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.dangerRed,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

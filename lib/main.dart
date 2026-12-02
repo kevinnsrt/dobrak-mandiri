@@ -100,12 +100,52 @@ class MyApp extends StatelessWidget {
           update: (_, __, ___, previous) => previous!,
         ),
       ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'STELLIFORM by PT DOBRAK MANDIRI',
-        theme: AppTheme.lightTheme,
-        home: const AuthGatewayPage(),
+      child: _AppLifecycleSyncWrapper(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'STELLIFORM by PT DOBRAK MANDIRI',
+          theme: AppTheme.lightTheme,
+          home: const AuthGatewayPage(),
+        ),
       ),
     );
   }
+}
+
+class _AppLifecycleSyncWrapper extends StatefulWidget {
+  const _AppLifecycleSyncWrapper({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AppLifecycleSyncWrapper> createState() =>
+      _AppLifecycleSyncWrapperState();
+}
+
+class _AppLifecycleSyncWrapperState extends State<_AppLifecycleSyncWrapper>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final auth = context.read<AuthProvider>();
+      if (auth.isAuthenticated) {
+        context.read<InventoryProvider>().syncPendingIfNeeded();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

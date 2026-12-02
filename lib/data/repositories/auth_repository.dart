@@ -24,34 +24,6 @@ class AuthRepository {
     return _authService.login(email: email, password: password);
   }
 
-  /// Masuk dengan sesi lokal (offline) saat backend belum aktif atau untuk pengujian single-store.
-  Future<UserSession> loginOfflineDemo({
-    required UserRole role,
-    String? customName,
-  }) async {
-    final defaultName = switch (role) {
-      UserRole.cashier => 'Kasir Utama Toko',
-      UserRole.inventory => 'Staf Gudang',
-      UserRole.owner => 'Manager Toko',
-    };
-    final defaultEmail = switch (role) {
-      UserRole.cashier => 'kasir@dobrakmandiri.local',
-      UserRole.inventory => 'gudang@dobrakmandiri.local',
-      UserRole.owner => 'owner@dobrakmandiri.local',
-    };
-
-    final session = UserSession(
-      token: 'local-demo-${role.name}-${DateTime.now().millisecondsSinceEpoch}',
-      name: customName ?? defaultName,
-      email: defaultEmail,
-      rawRole: role.displayLabel,
-      isLocalDemo: true,
-    );
-
-    await _localStorage.saveSession(session);
-    return session;
-  }
-
   Future<void> logout() {
     return _authService.logout();
   }

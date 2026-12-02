@@ -1,6 +1,5 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
-import 'package:dobrak_mandiri_app/data/models/user_session.dart';
 import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -57,24 +56,6 @@ class _LoginFormPageState extends State<LoginFormPage> {
     }
   }
 
-  // Future<void> _handleDemoLogin(UserRole role) async {
-  //   final authProvider = context.read<AuthProvider>();
-  //   await authProvider.loginOfflineDemo(role);
-  //
-  //   if (!mounted) return;
-  //   ScaffoldMessenger.of(context).showSnackBar(
-  //     SnackBar(
-  //       content: Text('Masuk Mode Lokal sebagai ${role.displayLabel}.'),
-  //       backgroundColor: AppTheme.infoBlue,
-  //       behavior: SnackBarBehavior.floating,
-  //       duration: const Duration(seconds: 2),
-  //     ),
-  //   );
-  //   if (Navigator.canPop(context)) {
-  //     Navigator.of(context).popUntil((route) => route.isFirst);
-  //   }
-  // }
-
   void _showErrorDialog(String message) {
     showDialog<void>(
       context: context,
@@ -111,57 +92,6 @@ class _LoginFormPageState extends State<LoginFormPage> {
           ElevatedButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Mengerti'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showServerSettingsDialog() {
-    final authProvider = context.read<AuthProvider>();
-    final urlController = TextEditingController(text: authProvider.baseUrl);
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Pengaturan Server API'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ubah URL dasar REST API jika IP server lokal berubah:',
-              style: TextStyle(fontSize: 12, color: AppTheme.mutedText),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlController,
-              decoration: const InputDecoration(
-                labelText: 'Base URL API',
-                hintText: 'http://172.20.10.3:8080/api/v1',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              await authProvider.updateServerUrl(urlController.text);
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('URL API diperbarui: ${authProvider.baseUrl}'),
-                  ),
-                );
-              }
-            },
-            child: const Text('Simpan'),
           ),
         ],
       ),
@@ -222,7 +152,7 @@ class _LoginFormPageState extends State<LoginFormPage> {
                       enabled: !isLoading,
                       decoration: const InputDecoration(
                         labelText: 'Email',
-                        hintText: 'contoh: kasir@pos.local',
+                        hintText: 'contoh: abcd@pos.local',
                         prefixIcon: Icon(
                           Icons.email_outlined,
                           color: AppTheme.primaryGreen,

@@ -104,51 +104,85 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
         product.name,
         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Harga: ${CurrencyFormatter.formatRupiah(product.price)} / ${product.unit}\nStok tersedia: ${product.stock} ${product.unit}',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _qtyController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Kuantitas (${product.unit})',
-                hintText: 'Masukkan jumlah barang',
-                helperText: 'Ketik 0 untuk menghapus item dari keranjang',
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Harga: ${CurrencyFormatter.formatRupiah(product.price)} / ${product.unit}\nStok tersedia: ${product.stock} ${product.unit}',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
-              onChanged: (_) => setState(() => _errorText = null),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Diskon Per Item (Opsional)',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<DiscountType>(
-              segments: const [
-                ButtonSegment(
-                  value: DiscountType.nominal,
-                  label: Text('Nominal (Rp)'),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _qtyController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Kuantitas (${product.unit})',
+                  hintText: 'Masukkan jumlah barang',
+                  helperText: 'Ketik 0 untuk menghapus item dari keranjang',
                 ),
-                ButtonSegment(
-                  value: DiscountType.percent,
-                  label: Text('Persen (%)'),
+                onChanged: (_) => setState(() => _errorText = null),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Diskon Per Item (Opsional)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<DiscountType>(
+                  showSelectedIcon: false,
+                  style: ButtonStyle(
+                    backgroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return AppTheme.lightGreenBg;
+                      }
+                      return null;
+                    }),
+                    foregroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return AppTheme.primaryGreen;
+                      }
+                      return Colors.black87;
+                    }),
+                  ),
+                  segments: const [
+                    ButtonSegment(
+                      value: DiscountType.nominal,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Nominal (Rp)',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: DiscountType.percent,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Persen (%)',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                    ),
+                  ],
+                  selected: {_discountType},
+                  onSelectionChanged: (set) {
+                    setState(() {
+                      _discountType = set.first;
+                      _errorText = null;
+                    });
+                  },
                 ),
-              ],
-              selected: {_discountType},
-              onSelectionChanged: (set) {
-                setState(() {
-                  _discountType = set.first;
-                  _errorText = null;
-                });
-              },
-            ),
+              ),
             const SizedBox(height: 10),
             TextField(
               controller: _discountController,
@@ -207,7 +241,8 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
                 ],
               ),
             ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [
@@ -238,20 +273,26 @@ class _PreviewRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-              color: isBold ? Colors.black87 : Colors.grey.shade700,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+                color: isBold ? Colors.black87 : Colors.grey.shade700,
+              ),
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: isBold ? 14 : 12,
-              fontWeight: FontWeight.bold,
-              color: isBold ? AppTheme.primaryGreen : Colors.black87,
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: isBold ? 14 : 12,
+                fontWeight: FontWeight.bold,
+                color: isBold ? AppTheme.primaryGreen : Colors.black87,
+              ),
             ),
           ),
         ],
