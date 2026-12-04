@@ -1,7 +1,8 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
-import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashboard_menu_card.dart';
-import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashboard_profile_menu.dart';
+import 'package:dobrak_mandiri_app/core/widgets/app_state_view.dart';
+import 'package:dobrak_mandiri_app/core/widgets/status_banner.dart';
+import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/adaptive_workspace_shell.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/pages/inventory_list_page.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/product_form_dialog.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/stock_adjustment_dialog.dart';
@@ -9,7 +10,7 @@ import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Dashboard Pengelola Inventaris / Gudang PT. Dobrak Mandiri.
+/// Ruang kerja Pengelola Inventaris / Gudang PT. Dobrak Mandiri.
 class InventoryDashboardPage extends StatefulWidget {
   const InventoryDashboardPage({super.key});
 
@@ -18,6 +19,10 @@ class InventoryDashboardPage extends StatefulWidget {
 }
 
 class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
+  int _tabIndex = 0;
+  String _inventoryStatusFilter = 'Semua Status';
+  int _filterVersion = 0;
+
   @override
   void initState() {
     super.initState();
@@ -26,14 +31,19 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
     });
   }
 
+  void _openInventoryTab([String statusFilter = 'Semua Status']) {
+    setState(() {
+      _inventoryStatusFilter = statusFilter;
+      _filterVersion++;
+      _tabIndex = 1;
+    });
+  }
+
   void _openStockInChooser() {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetContext) => SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -44,7 +54,7 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
             children: [
               const Text(
                 'Pilih Jenis Barang Masuk',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 14),
               ElevatedButton.icon(
@@ -77,7 +87,16 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
     );
   }
 
-  void _showCategoryOverviewSheet(InventoryProvider inventory) {
+  @override
+  Widget build(BuildContext context) {
+    final c = context.palette;
+    final inventory = context.watch<InventoryProvider>();
+    final alertProducts = inventory.products
+        .where((p) => p.isLowStock || p.isOutOfStock)
+        .toList();
+    final isInitialLoading =
+        inventory.isLoading && inventory.products.isEmpty;
+
     final Map<String, int> skuPerCategory = {};
     final Map<String, int> unitsPerCategory = {};
     for (final p in inventory.products) {
@@ -85,295 +104,170 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
       unitsPerCategory[p.category] =
           (unitsPerCategory[p.category] ?? 0) + p.stock;
     }
-
     final categories = skuPerCategory.keys.toList()..sort();
 
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => DraggableScrollableSheet(
-        initialChildSize: 0.55,
-        minChildSize: 0.4,
-        maxChildSize: 0.85,
-        expand: false,
-        builder: (_, controller) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
+    final homeView = RefreshIndicator(
+      onRefresh: inventory.loadProducts,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 880),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Distribusi Kategori Barang',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const Text(
-                  'Ringkasan SKU & jumlah unit per kategori di gudang',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
-                ),
-                const Divider(height: 22),
-                Expanded(
-                  child: categories.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Belum ada data kategori produk.',
-                            style: TextStyle(color: Colors.grey),
+                if ((inventory.isOfflineFallback || inventory.hasError) &&
+                    inventory.statusMessage != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    child: StatusBanner(
+                      message: inventory.statusMessage!,
+                      isOfflineMode: inventory.isOfflineFallback,
+                      onRetry: inventory.loadProducts,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                AnimatedSwitcher(
+                  duration: AppTheme.motionDuration(context),
+                  child: isInitialLoading
+                      ? Card(
+                          key: const ValueKey('inv-loading'),
+                          child: const AppLoadingView(
+                            message: 'Memuat data inventaris gudang...',
                           ),
                         )
-                      : ListView.builder(
-                          controller: controller,
-                          itemCount: categories.length,
-                          itemBuilder: (_, idx) {
-                            final cat = categories[idx];
-                            final skuCount = skuPerCategory[cat] ?? 0;
-                            final unitCount = unitsPerCategory[cat] ?? 0;
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const CircleAvatar(
-                                backgroundColor: AppTheme.lightGreenBg,
-                                child: Icon(
-                                  Icons.category,
-                                  color: AppTheme.primaryGreen,
-                                ),
-                              ),
-                              title: Text(
-                                cat,
-                                style: const TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: Text('$skuCount SKU terdaftar'),
-                              trailing: Text(
-                                '$unitCount Unit',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.primaryGreen,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text('TUTUP'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final inventory = context.watch<InventoryProvider>();
-    final alertProducts = inventory.products
-        .where((p) => p.isLowStock || p.isOutOfStock)
-        .toList();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppConstants.companyName,
-              style: TextStyle(fontSize: 13, color: Colors.white70),
-            ),
-            Text(
-              'Pengelola Inventaris',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Muat Ulang Stok',
-            onPressed: () => inventory.loadProducts(),
-          ),
-          const DashboardProfileMenu(),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: inventory.loadProducts,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: const BoxDecoration(
-                              color: AppTheme.lightGreenBg,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.warehouse_outlined,
-                              color: AppTheme.primaryGreen,
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
+                      : Card(
+                          key: const ValueKey('inv-summary'),
+                          child: Padding(
+                            padding: const EdgeInsets.all(18),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   AppConstants.storeAddress,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: Colors.grey,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.mutedInk,
                                   ),
                                 ),
+                                const SizedBox(height: 4),
                                 Text(
                                   'Total SKU: ${inventory.totalSku} Item',
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
+                                  style: AppTheme.tabular(
+                                    TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      color: c.ink,
+                                    ),
                                   ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${inventory.totalUnits} total unit tersimpan di gudang',
+                                  style: AppTheme.tabular(
+                                    TextStyle(fontSize: 13, color: c.mutedInk),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                Divider(height: 1, color: c.hairline),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(
+                                          AppTheme.radiusMd,
+                                        ),
+                                        onTap: () =>
+                                            _openInventoryTab('Stok Menipis'),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                            horizontal: 6,
+                                          ),
+                                          child: _MetricTile(
+                                            label: 'Stok Menipis',
+                                            value:
+                                                '${inventory.lowStockCount} Item',
+                                            color: c.warning,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Container(
+                                      height: 32,
+                                      width: 1,
+                                      color: c.hairline,
+                                    ),
+                                    Expanded(
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(
+                                          AppTheme.radiusMd,
+                                        ),
+                                        onTap: () =>
+                                            _openInventoryTab('Stok Habis'),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                            horizontal: 6,
+                                          ),
+                                          child: _MetricTile(
+                                            label: 'Stok Habis',
+                                            value:
+                                                '${inventory.outOfStockCount} Item',
+                                            color: c.danger,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                      const Divider(height: 24),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const InventoryListPage(
-                                      initialStatusFilter: 'Stok Menipis',
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: _MetricTile(
-                                'Stok Menipis',
-                                '${inventory.lowStockCount} Item',
-                                AppTheme.warningOrange,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            height: 28,
-                            width: 1,
-                            color: Colors.grey.shade300,
-                          ),
-                          Expanded(
-                            child: InkWell(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const InventoryListPage(
-                                      initialStatusFilter: 'Stok Habis',
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: _MetricTile(
-                                'Stok Habis',
-                                '${inventory.outOfStockCount} Item',
-                                Colors.red.shade700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
                 Text(
-                  'Manajemen Stok & Gudang',
+                  'Aksi Mutasi Stok',
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey.shade800,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: c.mutedInk,
                   ),
                 ),
-                const SizedBox(height: 14),
-                ResponsiveMenuGrid(
-                  items: [
-                    DashboardMenuCard(
-                      title: 'Daftar Barang',
-                      subtitle: 'Cari, edit & cek stok',
-                      icon: Icons.inventory_2_outlined,
-                      color: AppTheme.primaryGreen,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const InventoryListPage(),
-                          ),
-                        );
-                      },
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: _openStockInChooser,
+                      icon: const Icon(Icons.add_box_outlined),
+                      label: const Text('Barang Masuk'),
                     ),
-                    DashboardMenuCard(
-                      title: 'Barang Masuk',
-                      subtitle: 'Restock / item baru',
-                      icon: Icons.add_box_outlined,
-                      color: AppTheme.infoBlue,
-                      onTap: _openStockInChooser,
-                    ),
-                    DashboardMenuCard(
-                      title: 'Barang Keluar',
-                      subtitle: 'Kurangi stok gudang',
-                      icon: Icons.outbox_outlined,
-                      color: AppTheme.warningOrange,
-                      onTap: () {
+                    OutlinedButton.icon(
+                      onPressed: () {
                         showDialog<void>(
                           context: context,
                           builder: (_) =>
                               const StockAdjustmentDialog(isStockIn: false),
                         );
                       },
+                      icon: const Icon(Icons.outbox_outlined),
+                      label: const Text('Barang Keluar'),
                     ),
-                    DashboardMenuCard(
-                      title: 'Kategori Barang',
-                      subtitle: 'Distribusi kategori',
-                      icon: Icons.category_outlined,
-                      color: AppTheme.tealAccent,
-                      onTap: () => _showCategoryOverviewSheet(inventory),
+                    OutlinedButton.icon(
+                      onPressed: () => _openInventoryTab(),
+                      icon: const Icon(Icons.inventory_2_outlined),
+                      label: const Text('Daftar Barang'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 22),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -382,47 +276,34 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
                         'Peringatan Stok Menipis & Habis',
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey.shade800,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
                         ),
                       ),
                     ),
                     TextButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const InventoryListPage(
-                              initialStatusFilter: 'Stok Menipis',
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: () => _openInventoryTab('Stok Menipis'),
                       child: const Text('Lihat Semua'),
                     ),
                   ],
                 ),
-                if (inventory.isLoading)
-                  const Center(
+                const SizedBox(height: 8),
+                if (inventory.isLoading && inventory.products.isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: LinearProgressIndicator(),
+                  ),
+                if (!isInitialLoading && alertProducts.isEmpty)
+                  Card(
                     child: Padding(
-                      padding: EdgeInsets.all(20),
-                      child: CircularProgressIndicator(),
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'Semua stok barang dalam kondisi aman.',
+                        style: TextStyle(color: c.mutedInk),
+                      ),
                     ),
                   )
-                else if (alertProducts.isEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Text(
-                      'Semua stok barang dalam kondisi aman.',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  )
-                else
+                else if (!isInitialLoading)
                   ...alertProducts.take(6).map(
                         (item) => Card(
                           margin: const EdgeInsets.only(bottom: 10),
@@ -438,29 +319,36 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
                             },
                             leading: CircleAvatar(
                               backgroundColor: item.isOutOfStock
-                                  ? Colors.red.shade50
-                                  : Colors.orange.shade50,
+                                  ? c.dangerBg
+                                  : c.warningBg,
                               child: Icon(
                                 Icons.warning_amber_rounded,
-                                color: item.isOutOfStock
-                                    ? Colors.red.shade700
-                                    : AppTheme.warningOrange,
+                                color:
+                                    item.isOutOfStock ? c.danger : c.warning,
                               ),
                             ),
                             title: Text(
                               item.name,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: c.ink,
+                              ),
                             ),
                             subtitle: Text(
                               '${item.category} • Min: ${item.minStock} ${item.unit}',
+                              style: AppTheme.tabular(
+                                TextStyle(fontSize: 12, color: c.mutedInk),
+                              ),
                             ),
                             trailing: Text(
                               '${item.stock} ${item.unit}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: item.isOutOfStock
-                                    ? Colors.red.shade700
-                                    : AppTheme.warningOrange,
+                              style: AppTheme.tabular(
+                                TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: item.isOutOfStock
+                                      ? c.danger
+                                      : c.warning,
+                                ),
                               ),
                             ),
                           ),
@@ -472,11 +360,124 @@ class _InventoryDashboardPageState extends State<InventoryDashboardPage> {
         ),
       ),
     );
+
+    final categoryView = RefreshIndicator(
+      onRefresh: inventory.loadProducts,
+      child: categories.isEmpty
+          ? ListView(
+              children: const [
+                SizedBox(height: 60),
+                AppEmptyState(
+                  icon: Icons.category_outlined,
+                  title: 'Belum ada data kategori produk',
+                  subtitle:
+                      'Tambahkan produk baru atau muat ulang katalog untuk melihat distribusi kategori.',
+                ),
+              ],
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: categories.length,
+              itemBuilder: (_, idx) {
+                final cat = categories[idx];
+                final skuCount = skuPerCategory[cat] ?? 0;
+                final unitCount = unitsPerCategory[cat] ?? 0;
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: c.brandTint,
+                            borderRadius:
+                                BorderRadius.circular(AppTheme.radiusSm),
+                          ),
+                          child: Icon(
+                            Icons.category_outlined,
+                            color: c.brandText,
+                          ),
+                        ),
+                        title: Text(
+                          cat,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '$skuCount SKU terdaftar',
+                          style: AppTheme.tabular(
+                            TextStyle(fontSize: 12, color: c.mutedInk),
+                          ),
+                        ),
+                        trailing: Text(
+                          '$unitCount Unit',
+                          style: AppTheme.tabular(
+                            TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: c.brandText,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+
+    return AdaptiveWorkspaceShell(
+      brandTitle: 'Pengelola Inventaris',
+      selectedIndex: _tabIndex,
+      onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.refresh),
+          tooltip: 'Muat Ulang Stok',
+          onPressed: inventory.loadProducts,
+        ),
+      ],
+      destinations: [
+        WorkspaceDestination(
+          label: 'Beranda',
+          icon: Icons.warehouse_outlined,
+          selectedIcon: Icons.warehouse,
+          pageTitle: 'Pengelola Inventaris',
+          body: homeView,
+        ),
+        WorkspaceDestination(
+          label: 'Daftar Stok',
+          icon: Icons.inventory_2_outlined,
+          selectedIcon: Icons.inventory_2,
+          pageTitle: 'Manajemen Inventaris & Stok',
+          body: InventoryListPage(
+            key: ValueKey('inv-tab-$_filterVersion'),
+            embedded: true,
+            initialStatusFilter: _inventoryStatusFilter,
+          ),
+        ),
+        WorkspaceDestination(
+          label: 'Kategori',
+          icon: Icons.category_outlined,
+          selectedIcon: Icons.category,
+          pageTitle: 'Distribusi Kategori Barang',
+          body: categoryView,
+        ),
+      ],
+    );
   }
 }
 
 class _MetricTile extends StatelessWidget {
-  const _MetricTile(this.label, this.value, this.color);
+  const _MetricTile({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
 
   final String label;
   final String value;
@@ -484,18 +485,24 @@ class _MetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Column(
       children: [
         Text(
           value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: color,
+          style: AppTheme.tabular(
+            TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
         ),
         const SizedBox(height: 2),
-        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: c.mutedInk),
+        ),
       ],
     );
   }

@@ -30,8 +30,8 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
   void initState() {
     super.initState();
     final products = context.read<InventoryProvider>().products;
-    _selectedProductId =
-        widget.initialProduct?.id ?? (products.isNotEmpty ? products.first.id : null);
+    _selectedProductId = widget.initialProduct?.id ??
+        (products.isNotEmpty ? products.first.id : null);
   }
 
   @override
@@ -58,6 +58,7 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
     if (!mounted) return;
 
     if (result.isSuccess) {
+      final c = context.palette;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -66,7 +67,7 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
                 ? 'Stok masuk +$qty berhasil disimpan.'
                 : 'Pengeluaran stok -$qty ($_selectedReason) berhasil dicatat.',
           ),
-          backgroundColor: AppTheme.primaryGreen,
+          backgroundColor: c.brand,
         ),
       );
     } else {
@@ -76,6 +77,7 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final inventory = context.watch<InventoryProvider>();
     final products = inventory.products;
 
@@ -98,19 +100,18 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
     );
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Row(
         children: [
           Icon(
             widget.isStockIn ? Icons.add_box_outlined : Icons.outbox_outlined,
-            color: widget.isStockIn
-                ? AppTheme.infoBlue
-                : AppTheme.warningOrange,
+            color: widget.isStockIn ? c.brandText : c.warning,
           ),
           const SizedBox(width: 10),
-          Text(
-            widget.isStockIn ? 'Barang Masuk (Restock)' : 'Barang Keluar',
-            style: const TextStyle(fontSize: 17),
+          Expanded(
+            child: Text(
+              widget.isStockIn ? 'Barang Masuk (Restock)' : 'Barang Keluar',
+              style: TextStyle(fontSize: 17, color: c.ink),
+            ),
           ),
         ],
       ),
@@ -148,19 +149,24 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
               const SizedBox(height: 10),
               Text(
                 'Stok saat ini: ${selectedProduct.stock} ${selectedProduct.unit}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: selectedProduct.isOutOfStock
-                      ? Colors.red.shade700
-                      : AppTheme.primaryGreen,
+                style: AppTheme.tabular(
+                  TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color:
+                        selectedProduct.isOutOfStock ? c.danger : c.brandText,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _qtyController,
                 keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
                 enabled: !inventory.isMutating,
+                onSubmitted: (_) {
+                  if (!inventory.isMutating) _submit(inventory);
+                },
                 decoration: InputDecoration(
                   labelText: widget.isStockIn
                       ? 'Jumlah Masuk (${selectedProduct.unit})'
@@ -191,7 +197,7 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
                   _errorText!,
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.red.shade700,
+                    color: c.danger,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -203,25 +209,27 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
       actions: [
         TextButton(
           onPressed: inventory.isMutating ? null : () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          style: TextButton.styleFrom(foregroundColor: c.mutedInk),
+          child: const Text('Batal'),
         ),
         ElevatedButton(
           onPressed: inventory.isMutating ? null : () => _submit(inventory),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: widget.isStockIn
-                ? AppTheme.infoBlue
-                : AppTheme.warningOrange,
-          ),
+          style: widget.isStockIn
+              ? null
+              : ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF9A3412),
+                  foregroundColor: Colors.white,
+                ),
           child: inventory.isMutating
-              ? const SizedBox(
+              ? SizedBox(
                   height: 20,
                   width: 20,
                   child: CircularProgressIndicator(
-                    color: Colors.white,
+                    color: c.onBrand,
                     strokeWidth: 2,
                   ),
                 )
-              : Text(widget.isStockIn ? 'TAMBAH STOK' : 'PROSES KELUAR'),
+              : Text(widget.isStockIn ? 'Tambah Stok' : 'Proses Keluar'),
         ),
       ],
     );

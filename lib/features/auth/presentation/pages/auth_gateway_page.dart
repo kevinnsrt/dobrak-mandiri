@@ -9,8 +9,7 @@ import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Gateway autentikasi yang secara reaktif mengarahkan pengguna ke halaman login
-/// atau dashboard sesuai perannya (Kasir, Inventaris, atau Owner/Manager).
+/// Gateway autentikasi yang mengarahkan pengguna ke halaman sambutan atau ruang kerja peran.
 class AuthGatewayPage extends StatelessWidget {
   const AuthGatewayPage({super.key});
 
@@ -45,39 +44,39 @@ class _SplashLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Scaffold(
-      backgroundColor: Colors.white,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 72,
-              height: 72,
+              width: 68,
+              height: 68,
               padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: AppTheme.lightGreenBg,
-                shape: BoxShape.circle,
+              decoration: BoxDecoration(
+                color: c.brandTint,
+                borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                border: Border.all(color: c.hairline),
               ),
-              child: const CircularProgressIndicator(
-                color: AppTheme.primaryGreen,
+              child: CircularProgressIndicator(
+                color: c.brandText,
                 strokeWidth: 3,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               AppConstants.companyName,
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.0,
-                color: AppTheme.primaryGreen,
+                fontWeight: FontWeight.w700,
+                color: c.brandText,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Memeriksa sesi login...',
-              style: TextStyle(fontSize: 13, color: AppTheme.mutedText),
+              style: TextStyle(fontSize: 13, color: c.mutedInk),
             ),
           ],
         ),

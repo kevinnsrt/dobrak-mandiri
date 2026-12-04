@@ -19,6 +19,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
   final _cashController = TextEditingController();
   final _transferRefController = TextEditingController();
   final _customerNameController = TextEditingController();
+  final _cashFocusNode = FocusNode();
+  final _transferRefFocusNode = FocusNode();
 
   PaymentMethod _selectedMethod = PaymentMethod.cash;
   double _cashPaid = 0;
@@ -28,6 +30,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     _cashController.dispose();
     _transferRefController.dispose();
     _customerNameController.dispose();
+    _cashFocusNode.dispose();
+    _transferRefFocusNode.dispose();
     super.dispose();
   }
 
@@ -41,7 +45,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
   Future<void> _confirmCheckout(PosProvider pos) async {
     final result = await pos.checkout(
       paymentMethod: _selectedMethod,
-      cashPaid: _selectedMethod == PaymentMethod.cash ? _cashPaid : pos.grandTotal,
+      cashPaid:
+          _selectedMethod == PaymentMethod.cash ? _cashPaid : pos.grandTotal,
       transferReference: _selectedMethod == PaymentMethod.manualTransfer
           ? _transferRefController.text
           : null,
@@ -54,24 +59,22 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
       Navigator.pop(context);
       await _showReceipt(result.transaction!, result.isOfflineSaved);
     } else {
+      final c = context.palette;
       await showDialog<void>(
         context: context,
         builder: (errContext) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.error_outline, color: Colors.red),
-              SizedBox(width: 10),
-              Expanded(child: Text('Transaksi Gagal')),
+              Icon(Icons.error_outline, color: c.danger),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('Transaksi Gagal')),
             ],
           ),
           content: SingleChildScrollView(child: Text(result.message)),
           actions: [
             ElevatedButton(
               onPressed: () => Navigator.pop(errContext),
-              child: const Text('OK'),
+              child: const Text('Mengerti'),
             ),
           ],
         ),
@@ -79,7 +82,10 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     }
   }
 
-  Future<void> _showReceipt(Transaction transaction, bool isOfflineSaved) async {
+  Future<void> _showReceipt(
+    Transaction transaction,
+    bool isOfflineSaved,
+  ) async {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -92,23 +98,24 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final pos = context.watch<PosProvider>();
     final grandTotal = pos.grandTotal;
     final roundedGrandTotal = grandTotal.roundToDouble();
-    final change = _cashPaid >= roundedGrandTotal ? _cashPaid - roundedGrandTotal : 0.0;
+    final change =
+        _cashPaid >= roundedGrandTotal ? _cashPaid - roundedGrandTotal : 0.0;
     final isCashValid = _selectedMethod != PaymentMethod.cash ||
         _cashPaid.round() >= grandTotal.round();
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.receipt_long, color: AppTheme.primaryGreen),
-          SizedBox(width: 10),
+          Icon(Icons.receipt_long, color: c.brandText),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               'Selesaikan Pembayaran',
-              style: TextStyle(fontSize: 18),
+              style: TextStyle(fontSize: 18, color: c.ink),
             ),
           ),
         ],
@@ -124,32 +131,37 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppTheme.lightGreenBg,
-                  borderRadius: BorderRadius.circular(12),
+                  color: c.brandTint,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                 ),
                 child: Column(
                   children: [
-                    const Text(
+                    Text(
                       'Total Tagihan',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      style: TextStyle(fontSize: 12, color: c.mutedInk),
                     ),
                     Text(
                       CurrencyFormatter.formatRupiah(grandTotal),
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryGreen,
+                      style: AppTheme.tabular(
+                        TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: c.brandText,
+                        ),
                       ),
                     ),
-                    if (pos.totalItemDiscount > 0 || pos.globalDiscountAmount > 0)
+                    if (pos.totalItemDiscount > 0 ||
+                        pos.globalDiscountAmount > 0)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           'Termasuk total diskon -${CurrencyFormatter.formatRupiah(pos.totalItemDiscount + pos.globalDiscountAmount)}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.orange.shade900,
-                            fontWeight: FontWeight.w600,
+                          style: AppTheme.tabular(
+                            TextStyle(
+                              fontSize: 12,
+                              color: c.warning,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
@@ -160,16 +172,28 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
               TextField(
                 controller: _customerNameController,
                 enabled: !pos.isSubmitting,
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) {
+                  FocusScope.of(context).requestFocus(
+                    _selectedMethod == PaymentMethod.cash
+                        ? _cashFocusNode
+                        : _transferRefFocusNode,
+                  );
+                },
                 decoration: const InputDecoration(
                   labelText: 'Nama Pelanggan / Proyek (Opsional)',
-                  hintText: 'Contoh: Pak Budi / Proyek Renovasi',
+                  hintText: 'Nama pelanggan atau proyek',
                   prefixIcon: Icon(Icons.person_outline),
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 'Metode Pembayaran Manual',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                ),
               ),
               const SizedBox(height: 8),
               Row(
@@ -186,21 +210,21 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                                   _selectedMethod = method;
                                 });
                               },
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusMd),
                         child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
                           padding: const EdgeInsets.symmetric(
-                            vertical: 14,
+                            vertical: 12,
                             horizontal: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppTheme.primaryGreen
-                                : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(12),
+                            color: isSelected ? c.brand : c.subtleBg,
+                            borderRadius:
+                                BorderRadius.circular(AppTheme.radiusMd),
                             border: Border.all(
-                              color: isSelected
-                                  ? AppTheme.primaryGreen
-                                  : Colors.grey.shade300,
+                              color: isSelected ? c.brand : c.borderSubtle,
+                              width: 1.2,
                             ),
                           ),
                           child: Row(
@@ -211,7 +235,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                                     ? Icons.payments_outlined
                                     : Icons.account_balance_outlined,
                                 size: 18,
-                                color: isSelected ? Colors.white : Colors.black87,
+                                color: isSelected ? c.onBrand : c.ink,
                               ),
                               const SizedBox(width: 6),
                               Flexible(
@@ -220,10 +244,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : Colors.black87,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected ? c.onBrand : c.ink,
                                   ),
                                 ),
                               ),
@@ -239,8 +261,15 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
               if (_selectedMethod == PaymentMethod.cash) ...[
                 TextField(
                   controller: _cashController,
+                  focusNode: _cashFocusNode,
                   keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
                   enabled: !pos.isSubmitting,
+                  onSubmitted: (_) {
+                    if (isCashValid && !pos.isSubmitting) {
+                      _confirmCheckout(pos);
+                    }
+                  },
                   decoration: const InputDecoration(
                     labelText: 'Uang Tunai Dibayar (Rp)',
                     prefixIcon: Icon(Icons.money),
@@ -262,9 +291,17 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                           ? null
                           : () => _setQuickCash(roundedGrandTotal),
                     ),
-                    for (final preset in [50000.0, 100000.0, 200000.0, 500000.0])
+                    for (final preset in [
+                      50000.0,
+                      100000.0,
+                      200000.0,
+                      500000.0,
+                    ])
                       ActionChip(
-                        label: Text(CurrencyFormatter.formatRupiah(preset)),
+                        label: Text(
+                          CurrencyFormatter.formatRupiah(preset),
+                          style: AppTheme.tabular(const TextStyle()),
+                        ),
                         onPressed: pos.isSubmitting
                             ? null
                             : () => _setQuickCash(preset),
@@ -275,10 +312,10 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Flexible(
+                    Flexible(
                       child: Text(
                         'Uang Kembalian:',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
+                        style: TextStyle(fontSize: 13, color: c.mutedInk),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -286,10 +323,12 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                       child: Text(
                         CurrencyFormatter.formatRupiah(change),
                         textAlign: TextAlign.end,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isCashValid ? AppTheme.primaryGreen : Colors.red,
+                        style: AppTheme.tabular(
+                          TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: isCashValid ? c.brandText : c.danger,
+                          ),
                         ),
                       ),
                     ),
@@ -299,23 +338,23 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.blue.shade200),
+                    color: c.subtleBg,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    border: Border.all(color: c.borderSubtle),
                   ),
-                  child: const Row(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
                         Icons.verified_user_outlined,
                         size: 20,
-                        color: AppTheme.infoBlue,
+                        color: c.brandText,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Verifikasi manual: pastikan bukti transfer dari pelanggan sudah diterima di rekening toko sebelum konfirmasi transaksi.',
-                          style: TextStyle(fontSize: 12, color: Colors.black87),
+                          style: TextStyle(fontSize: 12, color: c.ink),
                         ),
                       ),
                     ],
@@ -324,10 +363,15 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _transferRefController,
+                  focusNode: _transferRefFocusNode,
                   enabled: !pos.isSubmitting,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) {
+                    if (!pos.isSubmitting) _confirmCheckout(pos);
+                  },
                   decoration: const InputDecoration(
                     labelText: 'Nama Bank / No. Referensi (Opsional)',
-                    hintText: 'Contoh: BCA - Ref 882104',
+                    hintText: 'Bank dan nomor referensi',
                     prefixIcon: Icon(Icons.confirmation_number_outlined),
                   ),
                 ),
@@ -339,24 +383,25 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
       actions: [
         TextButton(
           onPressed: pos.isSubmitting ? null : () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          style: TextButton.styleFrom(foregroundColor: c.mutedInk),
+          child: const Text('Batal'),
         ),
         ElevatedButton(
           onPressed: (isCashValid && !pos.isSubmitting)
               ? () => _confirmCheckout(pos)
               : null,
           child: pos.isSubmitting
-              ? const SizedBox(
+              ? SizedBox(
                   height: 20,
                   width: 20,
                   child: CircularProgressIndicator(
-                    color: Colors.white,
+                    color: c.onBrand,
                     strokeWidth: 2,
                   ),
                 )
               : const Text(
-                  'KONFIRMASI BAYAR',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  'Konfirmasi Bayar',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
         ),
       ],

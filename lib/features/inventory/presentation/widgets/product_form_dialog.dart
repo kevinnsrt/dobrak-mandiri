@@ -27,6 +27,12 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   late final TextEditingController _minStockController;
   late final TextEditingController _locationController;
 
+  final _nameFocus = FocusNode();
+  final _priceFocus = FocusNode();
+  final _stockFocus = FocusNode();
+  final _minStockFocus = FocusNode();
+  final _locationFocus = FocusNode();
+
   late String _selectedCategory;
   late String _selectedUnit;
   late List<String> _categoryOptions;
@@ -84,6 +90,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     _stockController.dispose();
     _minStockController.dispose();
     _locationController.dispose();
+    _nameFocus.dispose();
+    _priceFocus.dispose();
+    _stockFocus.dispose();
+    _minStockFocus.dispose();
+    _locationFocus.dispose();
     super.dispose();
   }
 
@@ -131,10 +142,10 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final isMutating = context.watch<InventoryProvider>().isMutating;
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(_isEditing ? 'Edit Data Produk' : 'Tambah Barang Baru'),
       content: SingleChildScrollView(
         child: SizedBox(
@@ -147,6 +158,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                 TextFormField(
                   controller: _skuController,
                   enabled: !isMutating,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) =>
+                      FocusScope.of(context).requestFocus(_nameFocus),
                   decoration: InputDecoration(
                     labelText: 'Kode SKU',
                     errorText: _skuServerError,
@@ -165,7 +179,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _nameController,
+                  focusNode: _nameFocus,
                   enabled: !isMutating,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) =>
+                      FocusScope.of(context).requestFocus(_priceFocus),
                   decoration: const InputDecoration(labelText: 'Nama Produk'),
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'Nama wajib diisi' : null,
@@ -176,7 +194,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Kategori'),
                   items: _categoryOptions
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .map(
+                        (cat) => DropdownMenuItem(value: cat, child: Text(cat)),
+                      )
                       .toList(),
                   onChanged: isMutating
                       ? null
@@ -191,7 +211,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                       flex: 2,
                       child: TextFormField(
                         controller: _priceController,
+                        focusNode: _priceFocus,
                         keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onFieldSubmitted: (_) =>
+                            FocusScope.of(context).requestFocus(_stockFocus),
                         enabled: !isMutating,
                         decoration:
                             const InputDecoration(labelText: 'Harga Jual (Rp)'),
@@ -230,7 +254,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _stockController,
+                        focusNode: _stockFocus,
                         keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onFieldSubmitted: (_) =>
+                            FocusScope.of(context).requestFocus(_minStockFocus),
                         enabled: !isMutating,
                         decoration:
                             const InputDecoration(labelText: 'Stok Saat Ini'),
@@ -247,7 +275,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _minStockController,
+                        focusNode: _minStockFocus,
                         keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onFieldSubmitted: (_) =>
+                            FocusScope.of(context).requestFocus(_locationFocus),
                         enabled: !isMutating,
                         decoration:
                             const InputDecoration(labelText: 'Batas Minimum'),
@@ -265,10 +297,15 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _locationController,
+                  focusNode: _locationFocus,
                   enabled: !isMutating,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    if (!isMutating) _submit();
+                  },
                   decoration: const InputDecoration(
                     labelText: 'Lokasi Rak / Gudang',
-                    hintText: 'Contoh: Gudang A - Rak 01',
+                    hintText: 'Contoh: Gudang Utama',
                   ),
                 ),
                 if (_submitError != null && _skuServerError == null) ...[
@@ -277,27 +314,25 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppTheme.dangerBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppTheme.dangerRed.withValues(alpha: 0.4),
-                      ),
+                      color: c.dangerBg,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      border: Border.all(color: c.danger),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.error_outline,
-                          color: AppTheme.dangerRed,
+                          color: c.danger,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _submitError!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.dangerRed,
+                              color: c.danger,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -314,20 +349,21 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       actions: [
         TextButton(
           onPressed: isMutating ? null : () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          style: TextButton.styleFrom(foregroundColor: c.mutedInk),
+          child: const Text('Batal'),
         ),
         ElevatedButton(
           onPressed: isMutating ? null : _submit,
           child: isMutating
-              ? const SizedBox(
+              ? SizedBox(
                   height: 20,
                   width: 20,
                   child: CircularProgressIndicator(
-                    color: Colors.white,
+                    color: c.onBrand,
                     strokeWidth: 2,
                   ),
                 )
-              : Text(_isEditing ? 'SIMPAN PERUBAHAN' : 'SIMPAN BARANG'),
+              : Text(_isEditing ? 'Simpan Perubahan' : 'Simpan Barang'),
         ),
       ],
     );

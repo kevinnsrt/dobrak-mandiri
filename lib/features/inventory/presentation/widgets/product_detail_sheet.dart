@@ -19,6 +19,7 @@ class ProductDetailSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final role = context.watch<AuthProvider>().session?.role;
     final canManageStock = role == UserRole.inventory;
 
@@ -35,7 +36,7 @@ class ProductDetailSheet extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: c.borderSubtle,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -46,13 +47,13 @@ class ProductDetailSheet extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppTheme.lightGreenBg,
-                    borderRadius: BorderRadius.circular(12),
+                    color: c.brandTint,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                   ),
                   child: Icon(
                     product.categoryIcon,
-                    color: AppTheme.primaryGreen,
-                    size: 32,
+                    color: c.brandText,
+                    size: 30,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -62,14 +63,17 @@ class ProductDetailSheet extends StatelessWidget {
                     children: [
                       Text(
                         product.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
                         ),
                       ),
                       Text(
                         'Kode SKU: ${product.sku}',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        style: AppTheme.tabular(
+                          TextStyle(fontSize: 12, color: c.mutedInk),
+                        ),
                       ),
                     ],
                   ),
@@ -83,7 +87,10 @@ class ProductDetailSheet extends StatelessWidget {
               '${CurrencyFormatter.formatRupiah(product.price)} / ${product.unit}',
             ),
             _InfoRow('Kuantitas Stok', '${product.stock} ${product.unit}'),
-            _InfoRow('Batas Stok Minimum', '${product.minStock} ${product.unit}'),
+            _InfoRow(
+              'Batas Stok Minimum',
+              '${product.minStock} ${product.unit}',
+            ),
             _InfoRow('Lokasi Penyimpanan', product.location),
             if (canManageStock) ...[
               const SizedBox(height: 18),
@@ -121,8 +128,8 @@ class ProductDetailSheet extends StatelessWidget {
                       icon: const Icon(Icons.outbox_outlined, size: 18),
                       label: const Text('Keluar'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.warningOrange,
-                        side: const BorderSide(color: AppTheme.warningOrange),
+                        foregroundColor: c.warning,
+                        side: BorderSide(color: c.warning, width: 1.2),
                       ),
                     ),
                   ),
@@ -136,7 +143,8 @@ class ProductDetailSheet extends StatelessWidget {
                     Navigator.pop(context);
                     showDialog<void>(
                       context: context,
-                      builder: (_) => ProductFormDialog(existingProduct: product),
+                      builder: (_) =>
+                          ProductFormDialog(existingProduct: product),
                     );
                   },
                   icon: const Icon(Icons.edit_outlined, size: 18),
@@ -159,6 +167,7 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -168,7 +177,7 @@ class _InfoRow extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: const TextStyle(color: Colors.grey, fontSize: 13),
+              style: TextStyle(color: c.mutedInk, fontSize: 13),
             ),
           ),
           const SizedBox(width: 12),
@@ -176,7 +185,13 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: c.ink,
+                ),
+              ),
             ),
           ),
         ],

@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
 import 'package:dobrak_mandiri_app/data/models/product.dart';
+import 'package:dobrak_mandiri_app/data/models/transaction.dart';
+import 'package:dobrak_mandiri_app/data/models/transaction_item.dart';
 import 'package:dobrak_mandiri_app/data/models/user_session.dart';
 import 'package:dobrak_mandiri_app/data/repositories/auth_repository.dart';
 import 'package:dobrak_mandiri_app/data/repositories/inventory_repository.dart';
@@ -24,11 +27,13 @@ import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/payment_che
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/sales_report_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/transaction_history_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_line_chart.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/transaction_detail_sheet.dart';
 import 'package:dobrak_mandiri_app/main.dart';
 import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
 import 'package:dobrak_mandiri_app/providers/pos_provider.dart';
 import 'package:dobrak_mandiri_app/providers/report_provider.dart';
+import 'package:dobrak_mandiri_app/providers/theme_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -136,10 +141,10 @@ void main() {
 
       // 1. Verifikasi halaman awal saat belum login
       expect(find.text('STELLIFORM by'), findsOneWidget);
-      expect(find.text('MASUK'), findsOneWidget);
+      expect(find.text('Masuk'), findsOneWidget);
 
       // 2. Masuk ke halaman Login dan login sebagai Kasir
-      await tester.tap(find.text('MASUK'));
+      await tester.tap(find.text('Masuk'));
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -147,7 +152,7 @@ void main() {
         'kasir@dobrakmandiri.local',
       );
       await tester.enterText(find.byType(TextFormField).last, 'secret123');
-      await tester.tap(find.text('MASUK'));
+      await tester.tap(find.text('Masuk'));
       await tester.pumpAndSettle();
 
       // 3. Verifikasi Dashboard Kasir
@@ -167,10 +172,10 @@ void main() {
       expect(find.text('Semen Portland 50kg'), findsOneWidget);
       expect(find.text('Cat Uji QA 1kg'), findsNothing);
 
-      // 6. Pilih 1 item Semen Portland 50kg & tap PROSES BAYAR
+      // 6. Pilih 1 item Semen Portland 50kg & tap Proses Bayar
       await tester.tap(find.text('Pilih').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('PROSES BAYAR'));
+      await tester.tap(find.textContaining('Proses Bayar'));
       await tester.pumpAndSettle();
 
       // 7. Pastikan hanya Tunai & Transfer Manual yang tersedia (TIDAK ada QRIS)
@@ -181,7 +186,7 @@ void main() {
       // 8. Tekan Uang Pas dan Konfirmasi Bayar
       await tester.tap(find.text('Uang Pas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('KONFIRMASI BAYAR'));
+      await tester.tap(find.text('Konfirmasi Bayar'));
       await tester.pumpAndSettle();
 
       // 9. Nota Faktur resmi tampil
@@ -278,7 +283,7 @@ void main() {
     await tester.enterText(fields.at(0), 'SKU-1001');
     await tester.enterText(fields.at(1), 'Barang Duplikat');
     await tester.enterText(fields.at(2), '50000');
-    await tester.tap(find.text('SIMPAN BARANG'));
+    await tester.tap(find.text('Simpan Barang'));
     await tester.pumpAndSettle();
 
     // Error harus tampil langsung di dalam dialog (inline di bawah Kode SKU)
@@ -429,7 +434,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Rekap harian/bulanan'), findsOneWidget);
+    expect(find.text('Rekap mingguan & bulanan'), findsOneWidget);
     expect(find.text('Arsip nota & faktur'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -937,5 +942,92 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Atur Diskon Global'), findsNothing);
     expect(posProvider.globalDiscountValue, equals(5000));
+  });
+
+  testWidgets('Anti-Slop Remake: Theme toggle works end-to-end, NavigationBar/Rail adapt cleanly, and TransactionDetailSheet drops fake Cetak Nota', (tester) async {
+    // 1. Light/Dark toggle & keyboard Done login inside MyApp
+    await tester.pumpWidget(
+      MyApp(
+        dependencies: AppDependencies.create(
+          apiClient: _buildStandardMockClient(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.dark_mode_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.light_mode_outlined), findsOneWidget);
+
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'kasir@dobrakmandiri.local',
+    );
+    await tester.enterText(find.byType(TextFormField).last, 'secret123');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard Kasir'), findsOneWidget);
+
+    // 2. NavigationBar on narrow mobile (<720) vs NavigationRail on wide tablet (>=720)
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.binding.setSurfaceSize(const Size(1100, 760));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(null);
+
+    // 3. TransactionDetailSheet in Dark Theme removes dead Cetak Nota button
+    final sampleTrx = Transaction(
+      id: 99,
+      invoiceNumber: 'INV/REMAKE/0099',
+      timestamp: DateTime(2026, 12, 4, 10, 30),
+      cashierName: 'Budi Kasir',
+      items: const [
+        TransactionItem(
+          productId: 1,
+          sku: 'SKU-1001',
+          productName: 'Semen Portland 50kg',
+          unitPrice: 68000,
+          quantity: 1,
+        ),
+      ],
+      grossSubtotal: 68000,
+      subtotal: 68000,
+      ppn: 7480,
+      grandTotal: 75480,
+      paymentMethod: PaymentMethod.cash,
+      cashPaid: 80000,
+      change: 4520,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => ThemeProvider(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: ThemeMode.dark,
+          home: Scaffold(
+            body: TransactionDetailSheet(transaction: sampleTrx),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Salin Teks Nota'), findsOneWidget);
+    expect(find.text('Tutup'), findsOneWidget);
+    expect(find.text('Cetak Nota'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

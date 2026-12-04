@@ -5,35 +5,40 @@ import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/data/models/sales_report.dart';
 import 'package:flutter/material.dart';
 
-/// Grafik garis tren pendapatan per periode menggunakan CustomPainter.
+/// Grafik garis tren pendapatan adaptif tema terang/gelap menggunakan CustomPainter.
 class RevenueLineChart extends StatelessWidget {
   final List<SalesChartBucket> buckets;
-  final Color lineColor;
+  final Color? lineColor;
   final double height;
 
   const RevenueLineChart({
     super.key,
     required this.buckets,
-    this.lineColor = AppTheme.primaryGreen,
+    this.lineColor,
     this.height = 175,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
+    final resolvedLineColor = lineColor ?? c.brandText;
+
     if (buckets.isEmpty) {
       return SizedBox(
         height: height,
-        child: const Center(
+        child: Center(
           child: Text(
             'Belum ada data grafik untuk periode ini.',
-            style: TextStyle(color: AppTheme.mutedText),
+            style: TextStyle(color: c.mutedInk),
           ),
         ),
       );
     }
 
     double maxRevenue = 0;
+    double totalRevenue = 0;
     for (final b in buckets) {
+      totalRevenue += b.revenue;
       if (b.revenue > maxRevenue) {
         maxRevenue = b.revenue;
       }
@@ -45,103 +50,119 @@ class RevenueLineChart extends StatelessWidget {
     final minSlotWidth = textScale > 1.3 ? 58.0 : 44.0;
     final hasData = maxRevenue > 0;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      container: true,
+      label:
+          'Grafik garis tren pendapatan berisi ${buckets.length} periode, '
+          'total ${CurrencyFormatter.formatRupiah(totalRevenue)}, '
+          'puncak ${CurrencyFormatter.formatRupiah(maxRevenue)}.',
+      child: ExcludeSemantics(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 54,
-              height: height,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: (topPadding - 8).clamp(0.0, topPadding),
-                  bottom: 2,
-                  right: 6,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    _YAxisTick(
-                      label: hasData
-                          ? CurrencyFormatter.formatCompact(maxRevenue)
-                          : 'Rp 0',
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 56,
+                  height: height,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: (topPadding - 8).clamp(0.0, topPadding),
+                      bottom: 2,
+                      right: 6,
                     ),
-                    _YAxisTick(
-                      label: hasData
-                          ? CurrencyFormatter.formatCompact(maxRevenue / 2)
-                          : '-',
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _YAxisTick(
+                          label: hasData
+                              ? CurrencyFormatter.formatCompact(maxRevenue)
+                              : 'Rp 0',
+                        ),
+                        _YAxisTick(
+                          label: hasData
+                              ? CurrencyFormatter.formatCompact(maxRevenue / 2)
+                              : '-',
+                        ),
+                        const _YAxisTick(label: 'Rp 0'),
+                      ],
                     ),
-                    const _YAxisTick(label: 'Rp 0'),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final plotWidth = math.max(
-                    constraints.maxWidth,
-                    buckets.length * minSlotWidth,
-                  );
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final plotWidth = math.max(
+                        constraints.maxWidth,
+                        buckets.length * minSlotWidth,
+                      );
 
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SizedBox(
-                      width: plotWidth,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            height: height,
-                            width: plotWidth,
-                            child: CustomPaint(
-                              painter: _RevenueLineChartPainter(
-                                buckets: buckets,
-                                maxRevenue: maxRevenue,
-                                lineColor: lineColor,
-                                textScale: textScale,
-                                topPadding: topPadding,
-                                bottomPadding: bottomPadding,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: buckets.map((bucket) {
-                              return Expanded(
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 2),
-                                  child: Text(
-                                    bucket.label,
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 10.5,
-                                      height: 1.15,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppTheme.mutedText,
-                                    ),
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: plotWidth,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                height: height,
+                                width: plotWidth,
+                                child: CustomPaint(
+                                  painter: _RevenueLineChartPainter(
+                                    buckets: buckets,
+                                    maxRevenue: maxRevenue,
+                                    lineColor: resolvedLineColor,
+                                    gridColor: c.hairline,
+                                    baselineColor: c.borderSubtle,
+                                    dotBorderColor: c.cardBg,
+                                    mutedDotColor: c.borderSubtle,
+                                    textScale: textScale,
+                                    topPadding: topPadding,
+                                    bottomPadding: bottomPadding,
                                   ),
                                 ),
-                              );
-                            }).toList(),
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: buckets.map((bucket) {
+                                  return Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 2,
+                                      ),
+                                      child: Text(
+                                        bucket.label,
+                                        textAlign: TextAlign.center,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTheme.tabular(
+                                          TextStyle(
+                                            fontSize: 10.5,
+                                            height: 1.15,
+                                            fontWeight: FontWeight.w500,
+                                            color: c.mutedInk,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -153,16 +174,19 @@ class _YAxisTick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerRight,
       child: Text(
         label,
         maxLines: 1,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.mutedText,
+        style: AppTheme.tabular(
+          TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: c.mutedInk,
+          ),
         ),
       ),
     );
@@ -173,6 +197,10 @@ class _RevenueLineChartPainter extends CustomPainter {
   final List<SalesChartBucket> buckets;
   final double maxRevenue;
   final Color lineColor;
+  final Color gridColor;
+  final Color baselineColor;
+  final Color dotBorderColor;
+  final Color mutedDotColor;
   final double textScale;
   final double topPadding;
   final double bottomPadding;
@@ -181,6 +209,10 @@ class _RevenueLineChartPainter extends CustomPainter {
     required this.buckets,
     required this.maxRevenue,
     required this.lineColor,
+    required this.gridColor,
+    required this.baselineColor,
+    required this.dotBorderColor,
+    required this.mutedDotColor,
     required this.textScale,
     required this.topPadding,
     required this.bottomPadding,
@@ -194,12 +226,15 @@ class _RevenueLineChartPainter extends CustomPainter {
     final midY = topPadding + drawHeight / 2;
 
     final gridPaint = Paint()
-      ..color = const Color(0xFFE0E0E0)
+      ..color = gridColor
+      ..strokeWidth = 1;
+    final baselinePaint = Paint()
+      ..color = baselineColor
       ..strokeWidth = 1;
 
-    for (final y in [topPadding, midY, baselineY]) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
+    canvas.drawLine(Offset(0, topPadding), Offset(size.width, topPadding), gridPaint);
+    canvas.drawLine(Offset(0, midY), Offset(size.width, midY), gridPaint);
+    canvas.drawLine(Offset(0, baselineY), Offset(size.width, baselineY), baselinePaint);
 
     final slotWidth = size.width / buckets.length;
     final effectiveMax = maxRevenue > 0 ? maxRevenue : 1.0;
@@ -230,7 +265,7 @@ class _RevenueLineChartPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            lineColor.withValues(alpha: 0.24),
+            lineColor.withValues(alpha: 0.22),
             lineColor.withValues(alpha: 0.02),
           ],
         ).createShader(Rect.fromLTWH(0, topPadding, size.width, drawHeight));
@@ -246,13 +281,13 @@ class _RevenueLineChartPainter extends CustomPainter {
     }
 
     final dotBorderPaint = Paint()
-      ..color = Colors.white
+      ..color = dotBorderColor
       ..style = PaintingStyle.fill;
     final dotFillPaint = Paint()
       ..color = lineColor
       ..style = PaintingStyle.fill;
     final dotMutedPaint = Paint()
-      ..color = Colors.grey.shade400
+      ..color = mutedDotColor
       ..style = PaintingStyle.fill;
 
     double lastLabelRight = -double.infinity;
@@ -305,6 +340,9 @@ class _RevenueLineChartPainter extends CustomPainter {
     return oldDelegate.buckets != buckets ||
         oldDelegate.maxRevenue != maxRevenue ||
         oldDelegate.lineColor != lineColor ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.baselineColor != baselineColor ||
+        oldDelegate.dotBorderColor != dotBorderColor ||
         oldDelegate.textScale != textScale;
   }
 }

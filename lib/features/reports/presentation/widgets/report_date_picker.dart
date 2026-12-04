@@ -161,6 +161,7 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final selectedSunday = _selectedMonday.add(const Duration(days: 6));
     final weeks = _buildMonthWeeks(_displayedMonth);
     final minMonth = DateTime(widget.firstDate.year, widget.firstDate.month);
@@ -169,30 +170,35 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
     final canGoNext = _displayedMonth.isBefore(maxMonth);
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
       contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Pilih Minggu Laporan',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: c.ink,
+            ),
           ),
           const SizedBox(height: 6),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: AppTheme.lightGreenBg,
-              borderRadius: BorderRadius.circular(8),
+              color: c.brandTint,
+              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
             ),
             child: Text(
               'Senin–Minggu: ${DateFormatter.formatDate(_selectedMonday)} - ${DateFormatter.formatDate(selectedSunday)}',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.primaryGreen,
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.brandText,
+                ),
               ),
             ),
           ),
@@ -215,9 +221,10 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
                   Flexible(
                     child: Text(
                       DateFormatter.formatMonthYear(_displayedMonth),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w700,
+                        color: c.ink,
                       ),
                     ),
                   ),
@@ -238,8 +245,8 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
                             label,
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.grey.shade600,
+                              fontWeight: FontWeight.w700,
+                              color: c.mutedInk,
                             ),
                           ),
                         ),
@@ -257,7 +264,7 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                     onTap: selectable
                         ? () {
                             setState(() {
@@ -266,17 +273,15 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
                           }
                         : null,
                     child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       decoration: BoxDecoration(
-                        color: isSelectedWeek
-                            ? AppTheme.lightGreenBg
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(20),
+                        color:
+                            isSelectedWeek ? c.brandTint : Colors.transparent,
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusMd),
                         border: isSelectedWeek
-                            ? Border.all(
-                                color: AppTheme.primaryGreen,
-                                width: 1.5,
-                              )
+                            ? Border.all(color: c.brandText, width: 1.5)
                             : null,
                       ),
                       child: Row(
@@ -295,26 +300,28 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   color: isSelectedWeek && isEndpoint
-                                      ? AppTheme.primaryGreen
+                                      ? c.brand
                                       : Colors.transparent,
                                   shape: BoxShape.circle,
                                 ),
                                 child: Text(
                                   '${day.day}',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: isSelectedWeek
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    color: !selectable
-                                        ? Colors.grey.shade400
-                                        : isSelectedWeek && isEndpoint
-                                            ? Colors.white
-                                            : isSelectedWeek
-                                                ? AppTheme.darkGreen
-                                                : inDisplayedMonth
-                                                    ? Colors.black87
-                                                    : Colors.grey.shade500,
+                                  style: AppTheme.tabular(
+                                    TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: isSelectedWeek
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: !selectable
+                                          ? c.mutedInk.withValues(alpha: 0.45)
+                                          : isSelectedWeek && isEndpoint
+                                              ? c.onBrand
+                                              : isSelectedWeek
+                                                  ? c.brandText
+                                                  : inDisplayedMonth
+                                                      ? c.ink
+                                                      : c.mutedInk,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -333,7 +340,8 @@ class _WeekRangePickerDialogState extends State<_WeekRangePickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          style: TextButton.styleFrom(foregroundColor: c.mutedInk),
+          child: const Text('Batal'),
         ),
         ElevatedButton(
           onPressed: () => Navigator.pop(context, _selectedMonday),

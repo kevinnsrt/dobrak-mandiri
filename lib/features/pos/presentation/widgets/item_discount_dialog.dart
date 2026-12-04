@@ -5,7 +5,7 @@ import 'package:dobrak_mandiri_app/providers/pos_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Dialog untuk input kuantitas cepat (pembelian banyak) dan diskon per item.
+/// Dialog ubah kuantitas & diskon per-item kasir POS.
 class ItemDiscountDialog extends StatefulWidget {
   const ItemDiscountDialog({
     super.key,
@@ -21,6 +21,7 @@ class ItemDiscountDialog extends StatefulWidget {
 class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
   late final TextEditingController _qtyController;
   late final TextEditingController _discountController;
+  final _discountFocusNode = FocusNode();
   late DiscountType _discountType;
   String? _errorText;
 
@@ -40,6 +41,7 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
   void dispose() {
     _qtyController.dispose();
     _discountController.dispose();
+    _discountFocusNode.dispose();
     super.dispose();
   }
 
@@ -48,7 +50,8 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
   double get _parsedDiscount =>
       double.tryParse(_discountController.text.replaceAll('.', '').trim()) ?? 0;
 
-  double get _previewGross => widget.cartItem.product.price * (_parsedQty > 0 ? _parsedQty : 0);
+  double get _previewGross =>
+      widget.cartItem.product.price * (_parsedQty > 0 ? _parsedQty : 0);
 
   String? get _liveDiscountWarning {
     if (_discountType == DiscountType.percent && _parsedDiscount > 100) {
@@ -70,7 +73,8 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
     return _parsedDiscount.clamp(0, _previewGross);
   }
 
-  double get _previewNet => (_previewGross - _previewDiscountAmount).clamp(0, double.infinity);
+  double get _previewNet =>
+      (_previewGross - _previewDiscountAmount).clamp(0, double.infinity);
 
   void _save() {
     final posProvider = context.read<PosProvider>();
@@ -117,13 +121,17 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final product = widget.cartItem.product;
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
         product.name,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: c.ink,
+        ),
       ),
       content: SizedBox(
         width: 420,
@@ -134,12 +142,18 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
             children: [
               Text(
                 'Harga: ${CurrencyFormatter.formatRupiah(product.price)} / ${product.unit}\nStok tersedia: ${product.stock} ${product.unit}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                style: AppTheme.tabular(
+                  TextStyle(fontSize: 13, color: c.mutedInk),
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: _qtyController,
                 keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => FocusScope.of(context).requestFocus(
+                  _discountFocusNode,
+                ),
                 decoration: InputDecoration(
                   labelText: 'Kuantitas (${product.unit})',
                   hintText: 'Masukkan jumlah barang',
@@ -148,9 +162,13 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
                 onChanged: (_) => setState(() => _errorText = null),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Diskon Per Item (Opsional)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                ),
               ),
               const SizedBox(height: 8),
               SizedBox(
@@ -160,15 +178,15 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
                   style: ButtonStyle(
                     backgroundColor: WidgetStateProperty.resolveWith((states) {
                       if (states.contains(WidgetState.selected)) {
-                        return AppTheme.lightGreenBg;
+                        return c.brandTint;
                       }
                       return null;
                     }),
                     foregroundColor: WidgetStateProperty.resolveWith((states) {
                       if (states.contains(WidgetState.selected)) {
-                        return AppTheme.primaryGreen;
+                        return c.brandText;
                       }
-                      return Colors.black87;
+                      return c.ink;
                     }),
                   ),
                   segments: const [
@@ -204,66 +222,71 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
                   },
                 ),
               ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _discountController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: _discountType == DiscountType.percent
-                    ? 'Nilai Diskon (%)'
-                    : 'Nilai Diskon (Rp)',
-                hintText: _discountType == DiscountType.percent ? '0 - 100' : '0',
-                errorText: _liveDiscountWarning,
-                errorMaxLines: 3,
-                suffixIcon: _discountController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _discountController.clear();
-                          setState(() => _errorText = null);
-                        },
-                      )
-                    : null,
-              ),
-              onChanged: (_) => setState(() => _errorText = null),
-            ),
-            if (_errorText != null && _errorText != _liveDiscountWarning) ...[
               const SizedBox(height: 10),
-              Text(
-                _errorText!,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.red.shade700,
-                  fontWeight: FontWeight.w600,
+              TextField(
+                controller: _discountController,
+                focusNode: _discountFocusNode,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _save(),
+                decoration: InputDecoration(
+                  labelText: _discountType == DiscountType.percent
+                      ? 'Nilai Diskon (%)'
+                      : 'Nilai Diskon (Rp)',
+                  hintText:
+                      _discountType == DiscountType.percent ? '0 - 100' : '0',
+                  errorText: _liveDiscountWarning,
+                  errorMaxLines: 3,
+                  suffixIcon: _discountController.text.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Hapus nilai diskon',
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _discountController.clear();
+                            setState(() => _errorText = null);
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (_) => setState(() => _errorText = null),
+              ),
+              if (_errorText != null && _errorText != _liveDiscountWarning) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _errorText!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.brandTint,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                ),
+                child: Column(
+                  children: [
+                    _PreviewRow(
+                      'Subtotal Kotor',
+                      CurrencyFormatter.formatRupiah(_previewGross),
+                    ),
+                    _PreviewRow(
+                      'Diskon Item',
+                      '-${CurrencyFormatter.formatRupiah(_previewDiscountAmount)}',
+                    ),
+                    Divider(height: 12, color: c.hairline),
+                    _PreviewRow(
+                      'Total Item',
+                      CurrencyFormatter.formatRupiah(_previewNet),
+                      isBold: true,
+                    ),
+                  ],
                 ),
               ),
-            ],
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.lightGreenBg,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  _PreviewRow(
-                    'Subtotal Kotor',
-                    CurrencyFormatter.formatRupiah(_previewGross),
-                  ),
-                  _PreviewRow(
-                    'Diskon Item',
-                    '-${CurrencyFormatter.formatRupiah(_previewDiscountAmount)}',
-                  ),
-                  const Divider(height: 12),
-                  _PreviewRow(
-                    'Total Item',
-                    CurrencyFormatter.formatRupiah(_previewNet),
-                    isBold: true,
-                  ),
-                ],
-              ),
-            ),
             ],
           ),
         ),
@@ -271,7 +294,8 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          style: TextButton.styleFrom(foregroundColor: c.mutedInk),
+          child: const Text('Batal'),
         ),
         ElevatedButton(
           onPressed: _save,
@@ -291,6 +315,7 @@ class _PreviewRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -301,8 +326,8 @@ class _PreviewRow extends StatelessWidget {
               label,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-                color: isBold ? Colors.black87 : Colors.grey.shade700,
+                fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
+                color: isBold ? c.ink : c.mutedInk,
               ),
             ),
           ),
@@ -311,10 +336,12 @@ class _PreviewRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: isBold ? 14 : 12,
-                fontWeight: FontWeight.bold,
-                color: isBold ? AppTheme.primaryGreen : Colors.black87,
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: isBold ? 14 : 12,
+                  fontWeight: FontWeight.w700,
+                  color: isBold ? c.brandText : c.ink,
+                ),
               ),
             ),
           ),

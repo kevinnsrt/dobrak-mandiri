@@ -1,10 +1,10 @@
-import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/core/utils/date_formatter.dart';
+import 'package:dobrak_mandiri_app/core/widgets/app_state_view.dart';
+import 'package:dobrak_mandiri_app/core/widgets/status_banner.dart';
 import 'package:dobrak_mandiri_app/data/models/sales_report.dart';
-import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashboard_menu_card.dart';
-import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashboard_profile_menu.dart';
+import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/adaptive_workspace_shell.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/pages/inventory_list_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/sales_report_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/transaction_history_page.dart';
@@ -16,7 +16,7 @@ import 'package:dobrak_mandiri_app/providers/report_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Dashboard Owner / Manager PT. Dobrak Mandiri.
+/// Ruang kerja Owner / Manager PT. Dobrak Mandiri.
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
 
@@ -25,6 +25,10 @@ class OwnerDashboardPage extends StatefulWidget {
 }
 
 class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
+  int _tabIndex = 0;
+  String _inventoryFilter = 'Semua Status';
+  int _inventoryFilterVersion = 0;
+
   @override
   void initState() {
     super.initState();
@@ -40,6 +44,14 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       inventory.loadProducts(),
       report.loadTransactions(),
     ]);
+  }
+
+  void _openStockTab([String statusFilter = 'Semua Status']) {
+    setState(() {
+      _inventoryFilter = statusFilter;
+      _inventoryFilterVersion++;
+      _tabIndex = 3;
+    });
   }
 
   Future<void> _selectDate(BuildContext context, ReportProvider report) async {
@@ -83,14 +95,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
   }
 
   void _showTeamAccessModal(BuildContext context) {
+    final c = context.palette;
     final session = context.read<AuthProvider>().session;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetContext) => SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -99,39 +109,47 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Hak Akses Peran Sistem POS',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                ),
               ),
+              const SizedBox(height: 4),
               Text(
                 'Sesi Aktif: ${session?.name ?? 'Manager'} (${session?.role.displayLabel ?? 'MANAGER'})',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                style: TextStyle(fontSize: 13, color: c.mutedInk),
               ),
               const Divider(height: 22),
-              const _RoleTile(
-                'Kasir Toko',
-                'Transaksi POS, Diskon, Pembayaran Manual, & Nota Faktur',
-                'KASIR',
-                AppTheme.primaryGreen,
+              _RoleTile(
+                title: 'Kasir Toko',
+                desc: 'Transaksi POS, Diskon, Pembayaran Manual, & Nota Faktur',
+                tag: 'KASIR',
+                color: c.brandText,
+                bgColor: c.brandTint,
               ),
-              const _RoleTile(
-                'Staf Gudang / Inventaris',
-                'Kelola Produk, Stok Masuk/Keluar, & Peringatan Menipis',
-                'INVENTORY',
-                AppTheme.infoBlue,
+              _RoleTile(
+                title: 'Staf Gudang / Inventaris',
+                desc: 'Kelola Produk, Stok Masuk/Keluar, & Peringatan Menipis',
+                tag: 'INVENTORY',
+                color: c.warning,
+                bgColor: c.warningBg,
               ),
-              const _RoleTile(
-                'Owner / Manager',
-                'Monitoring Omset Harian/Bulanan, Audit Transaksi & Stok',
-                'MANAGER',
-                AppTheme.purpleAccent,
+              _RoleTile(
+                title: 'Owner / Manager',
+                desc: 'Monitoring Omset Periodik, Audit Transaksi & Stok',
+                tag: 'MANAGER',
+                color: c.ink,
+                bgColor: c.subtleBg,
               ),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(sheetContext),
-                  child: const Text('TUTUP'),
+                  child: const Text('Tutup'),
                 ),
               ),
             ],
@@ -143,6 +161,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final session = context.watch<AuthProvider>().session;
     final inventory = context.watch<InventoryProvider>();
     final reportProvider = context.watch<ReportProvider>();
@@ -150,328 +169,234 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     final monthReport = reportProvider.currentMonthReport;
     final lowItems = inventory.lowStockProducts;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Column(
+    final isInitialLoading = (inventory.isLoading &&
+            inventory.products.isEmpty) ||
+        (reportProvider.isLoading && reportProvider.allTransactions.isEmpty);
+    final bannerMessage = (inventory.isOfflineFallback || inventory.hasError)
+        ? inventory.statusMessage
+        : (reportProvider.isOfflineFallback || reportProvider.hasError)
+            ? reportProvider.statusMessage
+            : null;
+    final isOfflineBanner =
+        inventory.isOfflineFallback || reportProvider.isOfflineFallback;
+
+    final kpiCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              AppConstants.companyName,
-              style: TextStyle(fontSize: 13, color: Colors.white70),
-            ),
-            Text(
-              'Manager Dashboard',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Muat Ulang Data',
-            onPressed: _refreshAll,
-          ),
-          const DashboardProfileMenu(),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _refreshAll,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Row(
               children: [
                 Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
+                    color: c.brandTint,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                   ),
-                  child: Row(
+                  child: Icon(
+                    Icons.payments_outlined,
+                    color: c.brandText,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: const BoxDecoration(
-                          color: AppTheme.lightGreenBg,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.store,
-                          color: AppTheme.primaryGreen,
-                          size: 28,
-                        ),
+                      Text(
+                        'Omset Bulan Berjalan',
+                        style: TextStyle(fontSize: 13, color: c.mutedInk),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                const Text(
-                                  'Selamat Datang,',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.grey,
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.lightGreenBg,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Text(
-                                    'MANAGER',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.primaryGreen,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          CurrencyFormatter.formatRupiah(
+                            monthReport.totalRevenue,
+                          ),
+                          style: AppTheme.tabular(
+                            TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: c.brandText,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              session?.name ?? 'Manager Toko',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (session?.email.isNotEmpty ?? false)
-                              Text(
-                                session!.email,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: const BoxDecoration(
-                                color: AppTheme.lightGreenBg,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.payments_outlined,
-                                color: AppTheme.primaryGreen,
-                                size: 26,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Omset Bulan Berjalan',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      CurrencyFormatter.formatRupiah(
-                                        monthReport.totalRevenue,
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppTheme.primaryGreen,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 24),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _KpiStat(
-                                'Transaksi Bulan Ini',
-                                '${monthReport.totalTransactions} Struk',
-                                AppTheme.infoBlue,
-                              ),
-                            ),
-                            Container(
-                              height: 28,
-                              width: 1,
-                              color: Colors.grey.shade300,
-                            ),
-                            Expanded(
-                              child: _KpiStat(
-                                'SKU Gudang',
-                                '${inventory.totalSku} Item',
-                                AppTheme.purpleAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+              ],
+            ),
+            const Divider(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: _KpiStat(
+                    label: 'Transaksi Bulan Ini',
+                    value: '${monthReport.totalTransactions} Struk',
+                    color: c.ink,
                   ),
                 ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
+                Container(height: 28, width: 1, color: c.hairline),
+                Expanded(
+                  child: _KpiStat(
+                    label: 'SKU Gudang',
+                    value: '${inventory.totalSku} Item',
+                    color: c.brandText,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final chartCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Text(
+                  'Grafik Tren Penjualan (${activeReport.period.label})',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _selectDate(context, reportProvider),
+                  icon: const Icon(Icons.calendar_today, size: 15),
+                  label: Text(
+                    _formatPeriodButtonLabel(reportProvider),
+                    style: AppTheme.tabular(const TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: ReportPeriod.values.map((period) {
+                final isSelected = activeReport.period == period;
+                return ChoiceChip(
+                  label: Text(period.label),
+                  selected: isSelected,
+                  selectedColor: c.brand,
+                  showCheckmark: false,
+                  labelStyle: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected ? c.onBrand : c.ink,
+                  ),
+                  onSelected: (_) => reportProvider.setPeriod(period),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+            RevenueLineChart(buckets: activeReport.chartBuckets),
+          ],
+        ),
+      ),
+    );
+
+    final homeView = RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1040),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (bannerMessage != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    child: StatusBanner(
+                      message: bannerMessage,
+                      isOfflineMode: isOfflineBanner,
+                      onRetry: _refreshAll,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            const Text(
-                              'Grafik Tren Penjualan',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () =>
-                                  _selectDate(context, reportProvider),
-                              icon: const Icon(Icons.calendar_today, size: 14),
-                              label: Text(
-                                _formatPeriodButtonLabel(reportProvider),
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 36),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                              ),
-                            ),
-                          ],
+                        Text(
+                          session?.name ?? 'Manager Toko',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
                         ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          children: ReportPeriod.values.map((period) {
-                            final isSelected = activeReport.period == period;
-                            return ChoiceChip(
-                              label: Text(period.label),
-                              selected: isSelected,
-                              selectedColor: AppTheme.primaryGreen,
-                              showCheckmark: false,
-                              labelStyle: TextStyle(
-                                fontSize: 12,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color:
-                                    isSelected ? Colors.white : Colors.black87,
-                              ),
-                              onSelected: (_) =>
-                                  reportProvider.setPeriod(period),
-                            );
-                          }).toList(),
+                        Text(
+                          'Ringkasan penjualan mingguan, bulanan & kontrol stok',
+                          style: TextStyle(fontSize: 13, color: c.mutedInk),
                         ),
-                        const SizedBox(height: 14),
-                        RevenueLineChart(buckets: activeReport.chartBuckets),
                       ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Menu Utama Manajerial',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey.shade800,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ResponsiveMenuGrid(
-                  items: [
-                    DashboardMenuCard(
-                      title: 'Cek Stok',
-                      subtitle: 'Lihat & kelola stok',
-                      icon: Icons.inventory_2_outlined,
-                      color: AppTheme.infoBlue,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const InventoryListPage(),
-                          ),
-                        );
-                      },
-                    ),
-                    DashboardMenuCard(
-                      title: 'Laporan',
-                      subtitle: 'Harian & bulanan',
-                      icon: Icons.bar_chart_rounded,
-                      color: AppTheme.warningOrange,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SalesReportPage(),
-                          ),
-                        );
-                      },
-                    ),
-                    DashboardMenuCard(
-                      title: 'Riwayat',
-                      subtitle: 'Daftar transaksi',
-                      icon: Icons.receipt_long_rounded,
-                      color: AppTheme.purpleAccent,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const TransactionHistoryPage(),
-                          ),
-                        );
-                      },
-                    ),
-                    DashboardMenuCard(
-                      title: 'Tim & Akses',
-                      subtitle: 'Peran staf toko',
-                      icon: Icons.people_alt_outlined,
-                      color: AppTheme.tealAccent,
-                      onTap: () => _showTeamAccessModal(context),
+                    OutlinedButton.icon(
+                      onPressed: () => _showTeamAccessModal(context),
+                      icon: const Icon(Icons.people_alt_outlined, size: 18),
+                      label: const Text('Tim & Akses'),
                     ),
                   ],
+                ),
+                const SizedBox(height: 16),
+                AnimatedSwitcher(
+                  duration: AppTheme.motionDuration(context),
+                  child: isInitialLoading
+                      ? Card(
+                          key: const ValueKey('owner-loading'),
+                          child: const AppLoadingView(
+                            message: 'Memuat data omset & stok toko...',
+                          ),
+                        )
+                      : LayoutBuilder(
+                          key: const ValueKey('owner-content'),
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth >= 840) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(flex: 4, child: kpiCard),
+                                  const SizedBox(width: 16),
+                                  Expanded(flex: 6, child: chartCard),
+                                ],
+                              );
+                            }
+                            return Column(
+                              children: [
+                                kpiCard,
+                                const SizedBox(height: 16),
+                                chartCard,
+                              ],
+                            );
+                          },
+                        ),
                 ),
                 if (lowItems.isNotEmpty) ...[
                   const SizedBox(height: 22),
@@ -481,46 +406,51 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                       Expanded(
                         child: Text(
                           'Peringatan Stok Menipis (${lowItems.length} Item)',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.warningOrange,
+                            fontWeight: FontWeight.w700,
+                            color: c.warning,
                           ),
                         ),
                       ),
                       TextButton(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const InventoryListPage(
-                                initialStatusFilter: 'Stok Menipis',
-                              ),
-                            ),
-                          );
-                        },
+                        onPressed: () => _openStockTab('Stok Menipis'),
                         child: const Text('Kelola Stok'),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
                   ...lowItems.take(3).map(
                         (item) => Card(
                           margin: const EdgeInsets.only(bottom: 8),
-                          color: Colors.orange.shade50,
+                          color: c.warningBg,
                           child: ListTile(
-                            leading: const Icon(
+                            onTap: () => _openStockTab('Stok Menipis'),
+                            leading: Icon(
                               Icons.warning_amber_rounded,
-                              color: AppTheme.warningOrange,
+                              color: c.warning,
                             ),
                             title: Text(
                               item.name,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: c.ink,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Klik untuk periksa di Daftar Stok',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.mutedInk,
+                              ),
                             ),
                             trailing: Text(
                               'Sisa: ${item.stock} ${item.unit}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.red.shade700,
+                              style: AppTheme.tabular(
+                                TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: c.danger,
+                                ),
                               ),
                             ),
                           ),
@@ -533,11 +463,62 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         ),
       ),
     );
+
+    return AdaptiveWorkspaceShell(
+      brandTitle: 'Manager Dashboard',
+      selectedIndex: _tabIndex,
+      onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.refresh),
+          tooltip: 'Muat Ulang Data',
+          onPressed: _refreshAll,
+        ),
+      ],
+      destinations: [
+        WorkspaceDestination(
+          label: 'Beranda',
+          icon: Icons.space_dashboard_outlined,
+          selectedIcon: Icons.space_dashboard,
+          pageTitle: 'Manager Dashboard',
+          body: homeView,
+        ),
+        const WorkspaceDestination(
+          label: 'Laporan',
+          icon: Icons.bar_chart_outlined,
+          selectedIcon: Icons.bar_chart_rounded,
+          pageTitle: 'Laporan Penjualan & Keuangan',
+          body: SalesReportPage(embedded: true),
+        ),
+        const WorkspaceDestination(
+          label: 'Riwayat',
+          icon: Icons.receipt_long_outlined,
+          selectedIcon: Icons.receipt_long_rounded,
+          pageTitle: 'Riwayat Transaksi & Faktur',
+          body: TransactionHistoryPage(embedded: true),
+        ),
+        WorkspaceDestination(
+          label: 'Stok',
+          icon: Icons.inventory_2_outlined,
+          selectedIcon: Icons.inventory_2,
+          pageTitle: 'Manajemen Inventaris & Stok',
+          body: InventoryListPage(
+            key: ValueKey('owner-inv-$_inventoryFilterVersion'),
+            embedded: true,
+            initialStatusFilter: _inventoryFilter,
+          ),
+        ),
+      ],
+    );
   }
 }
 
 class _KpiStat extends StatelessWidget {
-  const _KpiStat(this.label, this.value, this.color);
+  const _KpiStat({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
 
   final String label;
   final String value;
@@ -545,42 +526,56 @@ class _KpiStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Column(
       children: [
         Text(
           value,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: color,
+          style: AppTheme.tabular(
+            TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
         ),
         const SizedBox(height: 2),
-        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: c.mutedInk),
+        ),
       ],
     );
   }
 }
 
 class _RoleTile extends StatelessWidget {
-  const _RoleTile(this.title, this.desc, this.tag, this.color);
+  const _RoleTile({
+    required this.title,
+    required this.desc,
+    required this.tag,
+    required this.color,
+    required this.bgColor,
+  });
 
   final String title;
   final String desc;
   final String tag;
   final Color color;
+  final Color bgColor;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: color.withValues(alpha: 0.14),
+            backgroundColor: bgColor,
             child: Text(
               title[0],
-              style: TextStyle(color: color, fontWeight: FontWeight.bold),
+              style: TextStyle(color: color, fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(width: 12),
@@ -590,23 +585,30 @@ class _RoleTile extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: c.ink,
+                  ),
                 ),
-                Text(desc, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                Text(
+                  desc,
+                  style: TextStyle(fontSize: 12, color: c.mutedInk),
+                ),
               ],
             ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+              color: bgColor,
+              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
             ),
             child: Text(
               tag,
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w700,
                 color: color,
               ),
             ),
