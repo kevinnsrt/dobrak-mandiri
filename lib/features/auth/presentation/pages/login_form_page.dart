@@ -1,5 +1,6 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
+import 'package:dobrak_mandiri_app/core/widgets/stelliform_logo.dart';
 import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/theme_toggle_button.dart';
 import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
@@ -133,22 +134,39 @@ class _LoginFormPageState extends State<LoginFormPage> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        'STELLIFORM',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: c.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        AppConstants.companyName,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: c.brandText,
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          const StelliformLogo(
+                            size: 46,
+                            semanticLabel: 'Logo STELLIFORM',
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'STELLIFORM',
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  AppConstants.companyName,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.brandText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(

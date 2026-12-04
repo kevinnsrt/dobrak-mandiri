@@ -1,5 +1,6 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
+import 'package:dobrak_mandiri_app/core/widgets/stelliform_logo.dart';
 import 'package:dobrak_mandiri_app/data/models/user_session.dart';
 import 'package:dobrak_mandiri_app/features/auth/presentation/pages/welcome_login_page.dart';
 import 'package:dobrak_mandiri_app/features/dashboard/presentation/pages/cashier_dashboard_page.dart';
@@ -50,21 +51,11 @@ class _SplashLoadingView extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 68,
-              height: 68,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: c.brandTint,
-                borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                border: Border.all(color: c.hairline),
-              ),
-              child: CircularProgressIndicator(
-                color: c.brandText,
-                strokeWidth: 3,
-              ),
+            const StelliformLogo(
+              size: 72,
+              semanticLabel: 'Logo STELLIFORM PT Dobrak Mandiri',
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Text(
               AppConstants.companyName,
               style: TextStyle(
@@ -73,10 +64,24 @@ class _SplashLoadingView extends StatelessWidget {
                 color: c.brandText,
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Memeriksa sesi login...',
-              style: TextStyle(fontSize: 13, color: c.mutedInk),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    color: c.brandText,
+                    strokeWidth: 2.2,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Memeriksa sesi login...',
+                  style: TextStyle(fontSize: 13, color: c.mutedInk),
+                ),
+              ],
             ),
           ],
         ),

@@ -1,5 +1,6 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
+import 'package:dobrak_mandiri_app/core/widgets/stelliform_logo.dart';
 import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/dashboard_profile_menu.dart';
 import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/theme_toggle_button.dart';
 import 'package:flutter/material.dart';
@@ -112,48 +113,53 @@ class _AdaptiveWorkspaceShellState extends State<AdaptiveWorkspaceShell> {
                                     8,
                                   ),
                                   child: isExtendedRail
-                                      ? Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              AppConstants.companyName,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                                color: c.brandText,
+                                      ? ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 224,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const StelliformLogo(
+                                                size: 34,
+                                                semanticLabel:
+                                                    'Logo STELLIFORM PT Dobrak Mandiri',
                                               ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              widget.brandTitle,
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w700,
-                                                color: c.ink,
+                                              const SizedBox(width: 10),
+                                              Flexible(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      AppConstants.companyName,
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: c.brandText,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      widget.brandTitle,
+                                                      style: TextStyle(
+                                                        fontSize: 14,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: c.ink,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         )
-                                      : Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: c.brandTint,
-                                            borderRadius: BorderRadius.circular(
-                                              AppTheme.radiusSm,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'DM',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                              color: c.brandText,
-                                            ),
-                                          ),
+                                      : const StelliformLogo(
+                                          size: 34,
+                                          semanticLabel:
+                                              'Logo STELLIFORM PT Dobrak Mandiri',
                                         ),
                                 ),
                                 destinations: widget.destinations

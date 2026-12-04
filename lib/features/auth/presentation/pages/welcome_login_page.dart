@@ -1,5 +1,6 @@
 import 'package:dobrak_mandiri_app/core/constants/app_constants.dart';
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
+import 'package:dobrak_mandiri_app/core/widgets/stelliform_logo.dart';
 import 'package:dobrak_mandiri_app/features/auth/presentation/pages/login_form_page.dart';
 import 'package:dobrak_mandiri_app/features/dashboard/presentation/widgets/theme_toggle_button.dart';
 import 'package:flutter/material.dart';
@@ -40,30 +41,10 @@ class WelcomeLoginPage extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Semantics(
-                              label: 'Penanda merek PT Dobrak Mandiri',
-                              child: Container(
-                                width: 64,
-                                height: 64,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: c.brandTint,
-                                  borderRadius:
-                                      BorderRadius.circular(AppTheme.radiusMd),
-                                  border: Border.all(
-                                    color: c.borderSubtle,
-                                    width: 1.2,
-                                  ),
-                                ),
-                                child: Text(
-                                  'DM',
-                                  style: TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    color: c.brandText,
-                                  ),
-                                ),
-                              ),
+                            const StelliformLogo(
+                              size: 76,
+                              semanticLabel:
+                                  'Logo STELLIFORM PT Dobrak Mandiri',
                             ),
                             const SizedBox(height: 24),
                             Text(
