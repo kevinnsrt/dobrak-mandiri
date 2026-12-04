@@ -1,6 +1,7 @@
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
 import 'package:dobrak_mandiri_app/core/utils/date_formatter.dart';
+import 'package:dobrak_mandiri_app/core/widgets/app_state_view.dart';
 import 'package:dobrak_mandiri_app/core/widgets/status_banner.dart';
 import 'package:dobrak_mandiri_app/data/models/sales_report.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/report_date_picker.dart';
@@ -10,9 +11,14 @@ import 'package:dobrak_mandiri_app/providers/report_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Halaman Rekapitulasi Laporan Penjualan & Keuangan Mingguan/Bulanan/Kustom (Modul C).
+/// Halaman Rekapitulasi Laporan Penjualan & Keuangan Mingguan/Bulanan/Kustom.
 class SalesReportPage extends StatefulWidget {
-  const SalesReportPage({super.key});
+  const SalesReportPage({
+    super.key,
+    this.embedded = false,
+  });
+
+  final bool embedded;
 
   @override
   State<SalesReportPage> createState() => _SalesReportPageState();
@@ -78,14 +84,501 @@ class _SalesReportPageState extends State<SalesReportPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final reportProvider = context.watch<ReportProvider>();
     final report = reportProvider.currentReport;
+    final isInitialLoading =
+        reportProvider.isLoading && reportProvider.allTransactions.isEmpty;
+
+    final bodyContent = SafeArea(
+      top: !widget.embedded,
+      bottom: !widget.embedded,
+      child: RefreshIndicator(
+        onRefresh: reportProvider.loadTransactions,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if ((reportProvider.isOfflineFallback ||
+                            reportProvider.hasError) &&
+                        reportProvider.statusMessage != null) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                        child: StatusBanner(
+                          message: reportProvider.statusMessage!,
+                          isOfflineMode: reportProvider.isOfflineFallback,
+                          onRetry: reportProvider.loadTransactions,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                Text(
+                                  'Periode Rekapitulasi',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.ink,
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _pickReferenceDate(context, reportProvider),
+                                  icon: const Icon(
+                                    Icons.calendar_today,
+                                    size: 15,
+                                  ),
+                                  label: Text(
+                                    _periodTitle(report),
+                                    style: AppTheme.tabular(
+                                      const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: ReportPeriod.values.map((period) {
+                                final isSelected = report.period == period;
+                                return ChoiceChip(
+                                  label: Text(period.label),
+                                  selected: isSelected,
+                                  selectedColor: c.brand,
+                                  showCheckmark: false,
+                                  labelStyle: TextStyle(
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected ? c.onBrand : c.ink,
+                                  ),
+                                  onSelected: (_) =>
+                                      reportProvider.setPeriod(period),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    AnimatedSwitcher(
+                      duration: AppTheme.motionDuration(context),
+                      child: isInitialLoading
+                          ? Card(
+                              key: const ValueKey('report-loading'),
+                              child: const AppLoadingView(
+                                message: 'Memuat data rekapitulasi penjualan...',
+                              ),
+                            )
+                          : Column(
+                              key: const ValueKey('report-content'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: c.brand,
+                                    borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusLg,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Total Pendapatan (${report.period.label})',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color: c.onBrandMuted,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.22),
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                AppTheme.radiusSm,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              reportProvider.isOfflineFallback
+                                                  ? 'Data Lokal'
+                                                  : 'Real-Time',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: c.onBrand,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      if (reportProvider.isLoading)
+                                        LinearProgressIndicator(
+                                          color: c.onBrand,
+                                          backgroundColor: Colors.black26,
+                                        )
+                                      else
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            CurrencyFormatter.formatRupiah(
+                                              report.totalRevenue,
+                                            ),
+                                            style: AppTheme.tabular(
+                                              TextStyle(
+                                                fontSize: 28,
+                                                fontWeight: FontWeight.w800,
+                                                color: c.onBrand,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      const Divider(
+                                        color: Colors.white24,
+                                        height: 24,
+                                      ),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: _HeaderMetric(
+                                              'Transaksi',
+                                              '${report.totalTransactions} TRX',
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: _HeaderMetric(
+                                              'Volume Terjual',
+                                              '${report.totalItemsSold} Unit',
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: _HeaderMetric(
+                                              'Rata-rata',
+                                              CurrencyFormatter.formatCompact(
+                                                report.averageTransactionValue,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (report.totalDiscount > 0) ...[
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'Total Diskon Diberikan: ${CurrencyFormatter.formatRupiah(report.totalDiscount)}',
+                                          style: AppTheme.tabular(
+                                            TextStyle(
+                                              fontSize: 12,
+                                              color: c.onBrandMuted,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Grafik Tren Penjualan (${report.period.label})',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          _periodTitle(report),
+                                          style: AppTheme.tabular(
+                                            TextStyle(
+                                              fontSize: 12,
+                                              color: c.mutedInk,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        RevenueLineChart(
+                                          buckets: report.chartBuckets,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Rekap Metode Pembayaran Manual',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        _PaymentBreakdownBar(
+                                          label: 'Tunai',
+                                          ratio: report.cashRatio,
+                                          amount: report.cashTotal,
+                                          color: c.brandText,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        _PaymentBreakdownBar(
+                                          label: 'Transfer Manual',
+                                          ratio: report.manualTransferRatio,
+                                          amount: report.manualTransferTotal,
+                                          color: c.warning,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Produk Terlaris Periode Ini',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        if (report.topProducts.isEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                            ),
+                                            child: Text(
+                                              'Belum ada penjualan tercatat pada periode ${_periodTitle(report)}.',
+                                              style:
+                                                  TextStyle(color: c.mutedInk),
+                                            ),
+                                          )
+                                        else
+                                          ...report.topProducts
+                                              .asMap()
+                                              .entries
+                                              .map((entry) {
+                                            final idx = entry.key;
+                                            final item = entry.value;
+                                            return ListTile(
+                                              contentPadding: EdgeInsets.zero,
+                                              leading: CircleAvatar(
+                                                radius: 15,
+                                                backgroundColor: idx == 0
+                                                    ? c.brand
+                                                    : c.subtleBg,
+                                                child: Text(
+                                                  '${idx + 1}',
+                                                  style: AppTheme.tabular(
+                                                    TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: idx == 0
+                                                          ? c.onBrand
+                                                          : c.ink,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              title: Text(
+                                                item.name,
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: c.ink,
+                                                ),
+                                              ),
+                                              subtitle: Text(
+                                                '${item.qtySold} Unit Terjual',
+                                                style: AppTheme.tabular(
+                                                  TextStyle(color: c.mutedInk),
+                                                ),
+                                              ),
+                                              trailing: Text(
+                                                CurrencyFormatter.formatRupiah(
+                                                  item.revenue,
+                                                ),
+                                                style: AppTheme.tabular(
+                                                  TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: c.brandText,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Ringkasan Transaksi (${report.transactions.length})',
+                                          style: AppTheme.tabular(
+                                            TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              color: c.ink,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        if (report.transactions.isEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                            ),
+                                            child: Text(
+                                              'Belum ada transaksi pada periode ${_periodTitle(report)}.',
+                                              style:
+                                                  TextStyle(color: c.mutedInk),
+                                            ),
+                                          )
+                                        else
+                                          ...report.transactions.take(15).map(
+                                                (trx) => ListTile(
+                                                  contentPadding:
+                                                      EdgeInsets.zero,
+                                                  onTap: () {
+                                                    showModalBottomSheet<void>(
+                                                      context: context,
+                                                      isScrollControlled: true,
+                                                      useSafeArea: true,
+                                                      builder: (_) =>
+                                                          TransactionDetailSheet(
+                                                        transaction: trx,
+                                                      ),
+                                                    );
+                                                  },
+                                                  title: Text(
+                                                    trx.invoiceNumber,
+                                                    style: AppTheme.tabular(
+                                                      TextStyle(
+                                                        fontSize: 14,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: c.ink,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  subtitle: Text(
+                                                    '${DateFormatter.formatDateTime(trx.timestamp)} • ${trx.paymentMethod.label} • ${trx.totalItemQuantity} Unit',
+                                                    style: AppTheme.tabular(
+                                                      TextStyle(
+                                                        fontSize: 12,
+                                                        color: c.mutedInk,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  trailing: Text(
+                                                    CurrencyFormatter
+                                                        .formatRupiah(
+                                                      trx.grandTotal,
+                                                    ),
+                                                    style: AppTheme.tabular(
+                                                      TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: c.brandText,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (widget.embedded) {
+      return bodyContent;
+    }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Laporan Penjualan & Keuangan',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: c.ink,
+          ),
         ),
         actions: [
           IconButton(
@@ -95,396 +588,7 @@ class _SalesReportPageState extends State<SalesReportPage> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: reportProvider.loadTransactions,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (reportProvider.isOfflineFallback &&
-                  reportProvider.statusMessage != null) ...[
-                StatusBanner(
-                  message: reportProvider.statusMessage!,
-                  isOfflineMode: true,
-                  onRetry: () => reportProvider.loadTransactions(),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              // --- Filter Periode: Mingguan, Bulanan, Kustom ---
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          const Text(
-                            'Periode Rekapitulasi',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                _pickReferenceDate(context, reportProvider),
-                            icon: const Icon(Icons.calendar_today, size: 15),
-                            label: Text(
-                              _periodTitle(report),
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 36),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        children: ReportPeriod.values.map((period) {
-                          final isSelected = report.period == period;
-                          return ChoiceChip(
-                            label: Text(period.label),
-                            selected: isSelected,
-                            selectedColor: AppTheme.primaryGreen,
-                            showCheckmark: false,
-                            labelStyle: TextStyle(
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: isSelected ? Colors.white : Colors.black87,
-                            ),
-                            onSelected: (_) => reportProvider.setPeriod(period),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // --- Kartu Omset Utama ---
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppTheme.primaryGreen, AppTheme.darkGreen],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Total Pendapatan (${report.period.label})',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Colors.white70,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white24,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            reportProvider.isOfflineFallback
-                                ? 'Data Lokal'
-                                : 'Real-Time',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (reportProvider.isLoading)
-                      const CircularProgressIndicator(color: Colors.white)
-                    else
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          CurrencyFormatter.formatRupiah(report.totalRevenue),
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    const Divider(color: Colors.white24, height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: _HeaderMetric(
-                            'Transaksi',
-                            '${report.totalTransactions} TRX',
-                          ),
-                        ),
-                        Expanded(
-                          child: _HeaderMetric(
-                            'Volume Terjual',
-                            '${report.totalItemsSold} Unit',
-                          ),
-                        ),
-                        Expanded(
-                          child: _HeaderMetric(
-                            'Rata-rata',
-                            CurrencyFormatter.formatCompact(
-                              report.averageTransactionValue,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (report.totalDiscount > 0) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'Total Diskon Diberikan: ${CurrencyFormatter.formatRupiah(report.totalDiscount)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // --- Grafik Tren Penjualan ---
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Grafik Tren Penjualan (${report.period.label})',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _periodTitle(report),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      RevenueLineChart(buckets: report.chartBuckets),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // --- Breakdown Metode Pembayaran Manual (Tunai & Transfer Manual) ---
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Rekap Metode Pembayaran Manual',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _PaymentBreakdownBar(
-                        label: 'Tunai',
-                        ratio: report.cashRatio,
-                        amount: report.cashTotal,
-                        color: AppTheme.primaryGreen,
-                      ),
-                      const SizedBox(height: 12),
-                      _PaymentBreakdownBar(
-                        label: 'Transfer Manual',
-                        ratio: report.manualTransferRatio,
-                        amount: report.manualTransferTotal,
-                        color: AppTheme.infoBlue,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // --- Produk Terlaris ---
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Produk Terlaris Periode Ini',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (report.topProducts.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'Belum ada penjualan tercatat pada periode ini.',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        )
-                      else
-                        ...report.topProducts.asMap().entries.map((entry) {
-                          final idx = entry.key;
-                          final item = entry.value;
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              radius: 15,
-                              backgroundColor: idx == 0
-                                  ? AppTheme.primaryGreen
-                                  : Colors.grey.shade200,
-                              child: Text(
-                                '${idx + 1}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: idx == 0 ? Colors.white : Colors.black87,
-                                ),
-                              ),
-                            ),
-                            title: Text(
-                              item.name,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Text('${item.qtySold} Unit Terjual'),
-                            trailing: Text(
-                              CurrencyFormatter.formatRupiah(item.revenue),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.primaryGreen,
-                              ),
-                            ),
-                          );
-                        }),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // --- Daftar Ringkasan Transaksi Periode Terpilih ---
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Ringkasan Transaksi (${report.transactions.length})',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (report.transactions.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'Belum ada transaksi pada tanggal/bulan terpilih.',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        )
-                      else
-                        ...report.transactions.take(15).map(
-                              (trx) => ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                onTap: () {
-                                  showModalBottomSheet<void>(
-                                    context: context,
-                                    isScrollControlled: true,
-                                    useSafeArea: true,
-                                    shape: const RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(24),
-                                      ),
-                                    ),
-                                    builder: (_) =>
-                                        TransactionDetailSheet(transaction: trx),
-                                  );
-                                },
-                                title: Text(
-                                  trx.invoiceNumber,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${DateFormatter.formatDateTime(trx.timestamp)} • ${trx.paymentMethod.label} • ${trx.totalItemQuantity} Unit',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                trailing: Text(
-                                  CurrencyFormatter.formatRupiah(trx.grandTotal),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.primaryGreen,
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      body: bodyContent,
     );
   }
 }
@@ -497,20 +601,23 @@ class _HeaderMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          style: const TextStyle(fontSize: 11, color: Colors.white70),
+          style: TextStyle(fontSize: 11, color: c.onBrandMuted),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
+          style: AppTheme.tabular(
+            TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: c.onBrand,
+            ),
           ),
         ),
       ],
@@ -533,6 +640,7 @@ class _PaymentBreakdownBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final pct = (ratio * 100).toStringAsFixed(0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -543,9 +651,12 @@ class _PaymentBreakdownBar extends StatelessWidget {
             Flexible(
               child: Text(
                 '$label ($pct%)',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                style: AppTheme.tabular(
+                  TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: c.ink,
+                  ),
                 ),
               ),
             ),
@@ -554,9 +665,12 @@ class _PaymentBreakdownBar extends StatelessWidget {
               child: Text(
                 CurrencyFormatter.formatRupiah(amount),
                 textAlign: TextAlign.end,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
+                style: AppTheme.tabular(
+                  TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
                 ),
               ),
             ),
@@ -564,11 +678,11 @@ class _PaymentBreakdownBar extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         ClipRRect(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
           child: LinearProgressIndicator(
             value: ratio.clamp(0.0, 1.0),
             minHeight: 8,
-            backgroundColor: Colors.grey.shade200,
+            backgroundColor: c.subtleBg,
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),

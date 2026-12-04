@@ -1,5 +1,6 @@
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
+import 'package:dobrak_mandiri_app/core/widgets/app_state_view.dart';
 import 'package:dobrak_mandiri_app/core/widgets/status_banner.dart';
 import 'package:dobrak_mandiri_app/data/models/product.dart';
 import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/cart_summary_panel.dart';
@@ -11,9 +12,14 @@ import 'package:dobrak_mandiri_app/providers/pos_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Halaman Kasir / Point of Sale (POS) dengan responsivitas HP & Tablet serta stok real-time.
+/// Halaman Kasir / Point of Sale (POS) adaptif untuk HP, tablet, & mode gelap.
 class PosOrderPage extends StatefulWidget {
-  const PosOrderPage({super.key});
+  const PosOrderPage({
+    super.key,
+    this.embedded = false,
+  });
+
+  final bool embedded;
 
   @override
   State<PosOrderPage> createState() => _PosOrderPageState();
@@ -63,15 +69,21 @@ class _PosOrderPageState extends State<PosOrderPage> {
     }).toList();
   }
 
+  void _resetFilters() {
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _selectedCategory = 'Semua';
+    });
+  }
+
   void _openCartSheet() {
+    final c = context.palette;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: c.cardBg,
       builder: (sheetContext) => ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.92,
@@ -90,48 +102,287 @@ class _PosOrderPageState extends State<PosOrderPage> {
   void _openPaymentDialog() {
     showDialog<void>(
       context: context,
-      barrierDismissible: false,
       builder: (_) => const PaymentCheckoutDialog(),
     );
   }
 
   void _handleAddProduct(Product product) {
+    final c = context.palette;
     final err = context.read<PosProvider>().addItem(product);
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(err),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: c.danger,
           duration: const Duration(seconds: 2),
         ),
       );
     }
   }
 
+  Widget _buildProductCard(Product product, PosProvider pos) {
+    final cartItem = pos.cartItemForProduct(product.id);
+    return ProductCatalogCard(
+      product: product,
+      cartItem: cartItem,
+      onAdd: () => _handleAddProduct(product),
+      onDecrease: () => pos.decreaseItem(product.id),
+      onEditQtyAndDiscount: () {
+        if (cartItem != null) {
+          showDialog<void>(
+            context: context,
+            builder: (_) => ItemDiscountDialog(cartItem: cartItem),
+          );
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final inventory = context.watch<InventoryProvider>();
     final pos = context.watch<PosProvider>();
     final categories = _buildCategories(inventory.products);
     if (!categories.any(
-      (c) => c.trim().toLowerCase() == _selectedCategory.trim().toLowerCase(),
+      (cat) => cat.trim().toLowerCase() == _selectedCategory.trim().toLowerCase(),
     )) {
       _selectedCategory = 'Semua';
     }
     final filteredProducts = _filterProducts(inventory.products);
+    final hasActiveFilters =
+        _searchQuery.trim().isNotEmpty || _selectedCategory != 'Semua';
+
+    final bodyContent = SafeArea(
+      top: !widget.embedded,
+      bottom: !widget.embedded,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWideSplit = constraints.maxWidth >= 860;
+          final isShortLandscape = constraints.maxHeight < 480;
+          final catalogPaneWidth =
+              isWideSplit ? constraints.maxWidth - 380 : constraints.maxWidth;
+          final scaled14 = MediaQuery.textScalerOf(context).scale(14);
+          final useTwoColumns = catalogPaneWidth >= 600 && scaled14 < 22;
+
+          final headerWidgets = [
+            if ((inventory.isOfflineFallback || inventory.hasError) &&
+                inventory.statusMessage != null)
+              StatusBanner(
+                message: inventory.statusMessage!,
+                isOfflineMode: inventory.isOfflineFallback,
+                onRetry: () => inventory.loadProducts(),
+              ),
+            Container(
+              padding: EdgeInsets.all(isShortLandscape ? 10 : 14),
+              decoration: BoxDecoration(
+                color: c.cardBg,
+                border: Border(bottom: BorderSide(color: c.hairline)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    onChanged: (val) => setState(() => _searchQuery = val),
+                    decoration: InputDecoration(
+                      labelText: 'Cari Produk',
+                      hintText: 'Nama barang, SKU, atau kategori...',
+                      prefixIcon: Icon(Icons.search, color: c.brandText),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Hapus pencarian',
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: categories.map((category) {
+                        final selected = category == _selectedCategory;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(category),
+                            selected: selected,
+                            selectedColor: c.brand,
+                            labelStyle: TextStyle(
+                              fontSize: 13,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected ? c.onBrand : c.ink,
+                            ),
+                            showCheckmark: false,
+                            onSelected: (_) {
+                              setState(() => _selectedCategory = category);
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ];
+
+          final Widget emptyWidget = hasActiveFilters
+              ? AppEmptyState(
+                  icon: Icons.search_off_outlined,
+                  title: 'Produk tidak ditemukan',
+                  subtitle:
+                      'Tidak ada barang yang cocok dengan kata kunci atau kategori terpilih.',
+                  actionLabel: 'Reset Filter',
+                  onAction: _resetFilters,
+                )
+              : AppEmptyState(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Katalog produk masih kosong',
+                  subtitle:
+                      'Belum ada produk tersedia. Muat ulang katalog stok untuk memulai transaksi.',
+                  actionLabel: 'Muat Ulang',
+                  onAction: () => inventory.loadProducts(),
+                );
+
+          final rowCount = useTwoColumns
+              ? (filteredProducts.length / 2).ceil()
+              : filteredProducts.length;
+
+          Widget buildCatalogSliverList() {
+            return CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (isShortLandscape)
+                  SliverToBoxAdapter(
+                    child: Column(children: headerWidgets),
+                  ),
+                if (inventory.isLoading && inventory.products.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: AppLoadingView(message: 'Memuat katalog produk...'),
+                  )
+                else if (filteredProducts.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: emptyWidget,
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.all(14),
+                    sliver: SliverList.builder(
+                      itemCount: rowCount,
+                      itemBuilder: (context, rowIdx) {
+                        if (!useTwoColumns) {
+                          return _buildProductCard(
+                            filteredProducts[rowIdx],
+                            pos,
+                          );
+                        }
+                        final firstIdx = rowIdx * 2;
+                        final secondIdx = firstIdx + 1;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _buildProductCard(
+                                    filteredProducts[firstIdx],
+                                    pos,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: secondIdx < filteredProducts.length
+                                      ? _buildProductCard(
+                                          filteredProducts[secondIdx],
+                                          pos,
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            );
+          }
+
+          final catalogColumn = Column(
+            children: [
+              if (!isShortLandscape) ...headerWidgets,
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: inventory.loadProducts,
+                  child: buildCatalogSliverList(),
+                ),
+              ),
+              if (!isWideSplit && !pos.isCartEmpty)
+                _MobileCartFooter(
+                  totalItems: pos.totalItemCount,
+                  grandTotal: pos.grandTotal,
+                  totalDiscount:
+                      pos.totalItemDiscount + pos.globalDiscountAmount,
+                  isCompact: isShortLandscape,
+                  onOpenDetails: _openCartSheet,
+                  onCheckout: _openPaymentDialog,
+                ),
+            ],
+          );
+
+          if (isWideSplit) {
+            return Row(
+              children: [
+                Expanded(child: catalogColumn),
+                VerticalDivider(width: 1, color: c.hairline),
+                SizedBox(
+                  width: 380,
+                  child: CartSummaryPanel(
+                    onProceedCheckout: _openPaymentDialog,
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return catalogColumn;
+        },
+      ),
+    );
+
+    if (widget.embedded) {
+      return bodyContent;
+    }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Kasir & Pesanan Baru',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: c.ink,
+              ),
             ),
             Text(
               'Stok terhubung real-time dengan gudang',
-              style: TextStyle(fontSize: 12, color: Colors.white70),
+              style: TextStyle(fontSize: 12, color: c.mutedInk),
             ),
           ],
         ),
@@ -149,237 +400,7 @@ class _PosOrderPageState extends State<PosOrderPage> {
             ),
         ],
       ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 820;
-            final isShortLandscape = constraints.maxHeight < 480;
-
-            final headerWidgets = [
-              if (inventory.isOfflineFallback && inventory.statusMessage != null)
-                StatusBanner(
-                  message: inventory.statusMessage!,
-                  isOfflineMode: true,
-                  onRetry: () => inventory.loadProducts(),
-                ),
-              Container(
-                padding: EdgeInsets.all(isShortLandscape ? 10 : 14),
-                color: Colors.white,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: _searchController,
-                      onChanged: (val) => setState(() => _searchQuery = val),
-                      decoration: InputDecoration(
-                        hintText: 'Cari nama bahan bangunan atau kode SKU...',
-                        prefixIcon: const Icon(
-                          Icons.search,
-                          color: AppTheme.primaryGreen,
-                        ),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: categories.map((category) {
-                          final selected = category == _selectedCategory;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(category),
-                              selected: selected,
-                              selectedColor: AppTheme.primaryGreen,
-                              labelStyle: TextStyle(
-                                fontSize: 12,
-                                fontWeight: selected
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: selected ? Colors.white : Colors.black87,
-                              ),
-                              showCheckmark: false,
-                              onSelected: (_) {
-                                setState(() => _selectedCategory = category);
-                              },
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ];
-
-            final catalogColumn = Column(
-              children: [
-                if (!isShortLandscape) ...headerWidgets,
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: inventory.loadProducts,
-                    child: isShortLandscape
-                        ? CustomScrollView(
-                            slivers: [
-                              SliverToBoxAdapter(
-                                child: Column(children: headerWidgets),
-                              ),
-                              if (inventory.isLoading)
-                                const SliverFillRemaining(
-                                  hasScrollBody: false,
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                )
-                              else if (filteredProducts.isEmpty)
-                                const SliverFillRemaining(
-                                  hasScrollBody: false,
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      SizedBox(height: 32),
-                                      Icon(
-                                        Icons.inventory_2_outlined,
-                                        size: 56,
-                                        color: Colors.grey,
-                                      ),
-                                      SizedBox(height: 12),
-                                      Text(
-                                        'Barang tidak ditemukan',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.grey,
-                                        ),
-                                      ),
-                                      SizedBox(height: 32),
-                                    ],
-                                  ),
-                                )
-                              else
-                                SliverPadding(
-                                  padding: const EdgeInsets.all(14),
-                                  sliver: SliverList.builder(
-                                    itemCount: filteredProducts.length,
-                                    itemBuilder: (context, index) {
-                                      final product = filteredProducts[index];
-                                      final cartItem =
-                                          pos.cartItemForProduct(product.id);
-                                      return ProductCatalogCard(
-                                        product: product,
-                                        cartItem: cartItem,
-                                        onAdd: () => _handleAddProduct(product),
-                                        onDecrease: () =>
-                                            pos.decreaseItem(product.id),
-                                        onEditQtyAndDiscount: () {
-                                          if (cartItem != null) {
-                                            showDialog<void>(
-                                              context: context,
-                                              builder: (_) => ItemDiscountDialog(
-                                                cartItem: cartItem,
-                                              ),
-                                            );
-                                          }
-                                        },
-                                      );
-                                    },
-                                  ),
-                                ),
-                            ],
-                          )
-                        : inventory.isLoading
-                            ? const Center(child: CircularProgressIndicator())
-                            : filteredProducts.isEmpty
-                                ? ListView(
-                                    children: const [
-                                      SizedBox(height: 80),
-                                      Icon(
-                                        Icons.inventory_2_outlined,
-                                        size: 56,
-                                        color: Colors.grey,
-                                      ),
-                                      SizedBox(height: 12),
-                                      Center(
-                                        child: Text(
-                                          'Barang tidak ditemukan',
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.grey,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : ListView.builder(
-                                    padding: const EdgeInsets.all(14),
-                                    itemCount: filteredProducts.length,
-                                    itemBuilder: (context, index) {
-                                      final product = filteredProducts[index];
-                                      final cartItem =
-                                          pos.cartItemForProduct(product.id);
-                                      return ProductCatalogCard(
-                                        product: product,
-                                        cartItem: cartItem,
-                                        onAdd: () => _handleAddProduct(product),
-                                        onDecrease: () =>
-                                            pos.decreaseItem(product.id),
-                                        onEditQtyAndDiscount: () {
-                                          if (cartItem != null) {
-                                            showDialog<void>(
-                                              context: context,
-                                              builder: (_) => ItemDiscountDialog(
-                                                cartItem: cartItem,
-                                              ),
-                                            );
-                                          }
-                                        },
-                                      );
-                                    },
-                                  ),
-                  ),
-                ),
-                if (!isWide && !pos.isCartEmpty)
-                  _MobileCartFooter(
-                    totalItems: pos.totalItemCount,
-                    grandTotal: pos.grandTotal,
-                    totalDiscount:
-                        pos.totalItemDiscount + pos.globalDiscountAmount,
-                    isCompact: isShortLandscape,
-                    onOpenDetails: _openCartSheet,
-                    onCheckout: _openPaymentDialog,
-                  ),
-              ],
-            );
-
-            if (isWide) {
-              return Row(
-                children: [
-                  Expanded(flex: 3, child: catalogColumn),
-                  const VerticalDivider(width: 1),
-                  SizedBox(
-                    width: 380,
-                    child: CartSummaryPanel(
-                      onProceedCheckout: _openPaymentDialog,
-                    ),
-                  ),
-                ],
-              );
-            }
-
-            return catalogColumn;
-          },
-        ),
-      ),
+      body: bodyContent,
     );
   }
 }
@@ -403,19 +424,20 @@ class _MobileCartFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: 16,
         vertical: isCompact ? 8 : 12,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        color: c.cardBg,
+        border: Border(top: BorderSide(color: c.hairline)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, -4),
+            blurRadius: 12,
+            offset: const Offset(0, -3),
           ),
         ],
       ),
@@ -424,68 +446,74 @@ class _MobileCartFooter extends StatelessWidget {
         children: [
           InkWell(
             onTap: onOpenDetails,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Badge(
-                        label: Text('$totalItems'),
-                        backgroundColor: AppTheme.primaryGreen,
-                        child: const Icon(Icons.shopping_bag_outlined),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Total ($totalItems Item)'
-                              '${totalDiscount > 0 ? ' • Hemat ${CurrencyFormatter.formatCompact(totalDiscount)}' : ''}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey,
-                              ),
-                            ),
-                            Text(
-                              CurrencyFormatter.formatRupiah(grandTotal),
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.primaryGreen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Flexible(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Keranjang & Diskon',
-                          textAlign: TextAlign.end,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.primaryGreen,
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Badge(
+                          label: Text('$totalItems'),
+                          backgroundColor: c.brand,
+                          textColor: c.onBrand,
+                          child: Icon(
+                            Icons.shopping_bag_outlined,
+                            color: c.ink,
                           ),
                         ),
-                      ),
-                      Icon(
-                        Icons.keyboard_arrow_up,
-                        color: AppTheme.primaryGreen,
-                      ),
-                    ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Total ($totalItems Item)'
+                                '${totalDiscount > 0 ? ' • Hemat ${CurrencyFormatter.formatCompact(totalDiscount)}' : ''}',
+                                style: AppTheme.tabular(
+                                  TextStyle(fontSize: 12, color: c.mutedInk),
+                                ),
+                              ),
+                              Text(
+                                CurrencyFormatter.formatRupiah(grandTotal),
+                                style: AppTheme.tabular(
+                                  TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.brandText,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'Keranjang & Diskon',
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: c.brandText,
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.keyboard_arrow_up, color: c.brandText),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           SizedBox(height: isCompact ? 6 : 10),
@@ -497,9 +525,11 @@ class _MobileCartFooter extends StatelessWidget {
                 onPressed: onCheckout,
                 icon: const Icon(Icons.payments_outlined),
                 label: Text(
-                  'PROSES BAYAR (${CurrencyFormatter.formatRupiah(grandTotal)})',
+                  'Proses Bayar (${CurrencyFormatter.formatRupiah(grandTotal)})',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: AppTheme.tabular(
+                    const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ),

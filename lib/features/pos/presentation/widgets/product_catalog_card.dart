@@ -4,7 +4,7 @@ import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
 import 'package:dobrak_mandiri_app/data/models/product.dart';
 import 'package:flutter/material.dart';
 
-/// Kartu produk untuk katalog kasir POS dengan aksi cepat & indikator diskon/stok.
+/// Kartu produk untuk katalog kasir POS dengan target sentuh >= 44px & angka tabular.
 class ProductCatalogCard extends StatelessWidget {
   const ProductCatalogCard({
     super.key,
@@ -23,6 +23,7 @@ class ProductCatalogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final qty = cartItem?.quantity ?? 0;
     final hasDiscount = (cartItem?.discountAmount ?? 0) > 0;
     final isOut = product.isOutOfStock;
@@ -34,52 +35,59 @@ class ProductCatalogCard extends StatelessWidget {
       children: [
         Text(
           product.name,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: Colors.black87,
+            fontWeight: FontWeight.w700,
+            color: c.ink,
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 3),
         Text(
           'SKU: ${product.sku} • Stok: ${product.stock} ${product.unit}',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isOut || isLow ? FontWeight.w600 : FontWeight.normal,
-            color: isOut
-                ? Colors.red.shade700
-                : (isLow ? Colors.orange.shade800 : Colors.grey.shade600),
+          style: AppTheme.tabular(
+            TextStyle(
+              fontSize: 12,
+              fontWeight: isOut || isLow ? FontWeight.w600 : FontWeight.w500,
+              color: isOut
+                  ? c.danger
+                  : (isLow ? c.warning : c.mutedInk),
+            ),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         Wrap(
           spacing: 8,
+          runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               '${CurrencyFormatter.formatRupiah(product.price)} / ${product.unit}',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.primaryGreen,
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: c.brandText,
+                ),
               ),
             ),
             if (hasDiscount)
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 2,
+                  horizontal: 8,
+                  vertical: 3,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  borderRadius: BorderRadius.circular(6),
+                  color: c.warningBg,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                 ),
                 child: Text(
                   'Diskon -${CurrencyFormatter.formatRupiah(cartItem!.discountAmount)}',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.orange.shade900,
+                  style: AppTheme.tabular(
+                    TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: c.warning,
+                    ),
                   ),
                 ),
               ),
@@ -93,15 +101,15 @@ class ProductCatalogCard extends StatelessWidget {
       actionWidget = Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.red.shade50,
-          borderRadius: BorderRadius.circular(10),
+          color: c.dangerBg,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         ),
         child: Text(
           'Habis',
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Colors.red.shade700,
+            fontWeight: FontWeight.w700,
+            color: c.danger,
           ),
         ),
       );
@@ -111,8 +119,8 @@ class ProductCatalogCard extends StatelessWidget {
         icon: const Icon(Icons.add, size: 18),
         label: const Text('Pilih'),
         style: ElevatedButton.styleFrom(
-          minimumSize: const Size(88, 46),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          minimumSize: const Size(90, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         ),
       );
     } else {
@@ -122,65 +130,75 @@ class ProductCatalogCard extends StatelessWidget {
         children: [
           Container(
             decoration: BoxDecoration(
-              color: AppTheme.lightGreenBg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: AppTheme.primaryGreen.withValues(alpha: 0.35),
-              ),
+              color: c.brandTint,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              border: Border.all(color: c.borderSubtle, width: 1),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
                   icon: const Icon(Icons.remove, size: 18),
-                  color: AppTheme.primaryGreen,
+                  color: c.brandText,
                   tooltip: 'Kurangi',
                   constraints: const BoxConstraints(
-                    minWidth: 40,
-                    minHeight: 40,
+                    minWidth: 44,
+                    minHeight: 44,
                   ),
                   onPressed: onDecrease,
                 ),
                 InkWell(
                   onTap: onEditQtyAndDiscount,
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 44,
                     ),
-                    child: Text(
-                      '$qty',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryGreen,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          '$qty',
+                          style: AppTheme.tabular(
+                            TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: c.brandText,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.add, size: 18),
-                  color: AppTheme.primaryGreen,
+                  color: c.brandText,
                   tooltip: 'Tambah',
                   constraints: const BoxConstraints(
-                    minWidth: 40,
-                    minHeight: 40,
+                    minWidth: 44,
+                    minHeight: 44,
                   ),
                   onPressed: onAdd,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 4),
-          InkWell(
-            onTap: onEditQtyAndDiscount,
-            child: const Text(
+          const SizedBox(height: 2),
+          TextButton(
+            onPressed: onEditQtyAndDiscount,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.padded,
+            ),
+            child: Text(
               'Atur Qty / Diskon',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.primaryGreen,
+                color: c.brandText,
               ),
             ),
           ),
@@ -188,19 +206,31 @@ class ProductCatalogCard extends StatelessWidget {
       );
     }
 
+    final leadingIcon = Container(
+      width: isLargeText ? 46 : 50,
+      height: isLargeText ? 46 : 50,
+      decoration: BoxDecoration(
+        color: isOut ? c.dangerBg : c.brandTint,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      ),
+      child: Icon(
+        product.categoryIcon,
+        color: isOut ? c.danger : c.brandText,
+        size: isLargeText ? 24 : 26,
+      ),
+    );
+
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         side: BorderSide(
-          color: qty > 0
-              ? AppTheme.primaryGreen.withValues(alpha: 0.6)
-              : Colors.grey.shade200,
+          color: qty > 0 ? c.brandText : c.hairline,
           width: qty > 0 ? 1.5 : 1,
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         child: isLargeText
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,21 +238,7 @@ class ProductCatalogCard extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: isOut
-                              ? Colors.red.shade50
-                              : AppTheme.lightGreenBg,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          product.categoryIcon,
-                          color: isOut ? Colors.red : AppTheme.primaryGreen,
-                          size: 26,
-                        ),
-                      ),
+                      leadingIcon,
                       const SizedBox(width: 12),
                       Expanded(child: infoColumn),
                     ],
@@ -236,19 +252,7 @@ class ProductCatalogCard extends StatelessWidget {
               )
             : Row(
                 children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: isOut ? Colors.red.shade50 : AppTheme.lightGreenBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      product.categoryIcon,
-                      color: isOut ? Colors.red : AppTheme.primaryGreen,
-                      size: 28,
-                    ),
-                  ),
+                  leadingIcon,
                   const SizedBox(width: 12),
                   Expanded(child: infoColumn),
                   const SizedBox(width: 8),

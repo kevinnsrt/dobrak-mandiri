@@ -19,6 +19,7 @@ class TransactionDetailSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final isCancelled = transaction.isCancelled;
 
     return SafeArea(
@@ -34,7 +35,7 @@ class TransactionDetailSheet extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: c.borderSubtle,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -47,19 +48,22 @@ class TransactionDetailSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         AppConstants.companyName,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey,
+                          fontWeight: FontWeight.w700,
+                          color: c.mutedInk,
                         ),
                       ),
                       Text(
                         transaction.invoiceNumber,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                        style: AppTheme.tabular(
+                          TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
                         ),
                       ),
                     ],
@@ -71,19 +75,15 @@ class TransactionDetailSheet extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: isCancelled
-                        ? Colors.red.shade50
-                        : AppTheme.lightGreenBg,
-                    borderRadius: BorderRadius.circular(12),
+                    color: isCancelled ? c.dangerBg : c.brandTint,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   ),
                   child: Text(
                     transaction.status,
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: isCancelled
-                          ? Colors.red.shade700
-                          : AppTheme.primaryGreen,
+                      fontWeight: FontWeight.w700,
+                      color: isCancelled ? c.danger : c.brandText,
                     ),
                   ),
                 ),
@@ -92,18 +92,24 @@ class TransactionDetailSheet extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Tanggal: ${DateFormatter.formatDateTime(transaction.timestamp)} • Kasir: ${transaction.cashierName}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: AppTheme.tabular(
+                TextStyle(fontSize: 12, color: c.mutedInk),
+              ),
             ),
             if (transaction.customerName != null &&
                 transaction.customerName!.isNotEmpty)
               Text(
                 'Pelanggan: ${transaction.customerName}',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 12, color: c.mutedInk),
               ),
             const Divider(height: 24),
-            const Text(
+            Text(
               'Daftar Barang',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: c.ink,
+              ),
             ),
             const SizedBox(height: 8),
             ...transaction.items.map(
@@ -118,17 +124,21 @@ class TransactionDetailSheet extends StatelessWidget {
                         Expanded(
                           child: Text(
                             '${item.productName} (${item.quantity} ${item.unit})',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
+                              color: c.ink,
                             ),
                           ),
                         ),
                         Text(
                           CurrencyFormatter.formatRupiah(item.totalPrice),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
+                          style: AppTheme.tabular(
+                            TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: c.ink,
+                            ),
                           ),
                         ),
                       ],
@@ -136,9 +146,12 @@ class TransactionDetailSheet extends StatelessWidget {
                     if (item.discountAmount > 0)
                       Text(
                         'Diskon item: -${CurrencyFormatter.formatRupiah(item.discountAmount)}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.orange.shade800,
+                        style: AppTheme.tabular(
+                          TextStyle(
+                            fontSize: 12,
+                            color: c.warning,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                   ],
@@ -177,26 +190,32 @@ class TransactionDetailSheet extends StatelessWidget {
             ] else if (transaction.transferReference != null &&
                 transaction.transferReference!.isNotEmpty)
               _DetailRow('Ref. Transfer', transaction.transferReference!),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.lightGreenBg,
-                borderRadius: BorderRadius.circular(12),
+                color: c.brandTint,
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Total Transaksi',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: c.ink,
+                    ),
                   ),
                   Text(
                     CurrencyFormatter.formatRupiah(transaction.grandTotal),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                      color: AppTheme.primaryGreen,
+                    style: AppTheme.tabular(
+                      TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        color: c.brandText,
+                      ),
                     ),
                   ),
                 ],
@@ -206,7 +225,15 @@ class TransactionDetailSheet extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Tutup'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
                     onPressed: () async {
                       await Clipboard.setData(
                         ClipboardData(text: transaction.toReceiptText()),
@@ -219,22 +246,7 @@ class TransactionDetailSheet extends StatelessWidget {
                       }
                     },
                     icon: const Icon(Icons.copy, size: 18),
-                    label: const Text('Salin Nota'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Nota Faktur siap dicetak!'),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.print, size: 18),
-                    label: const Text('Cetak Nota'),
+                    label: const Text('Salin Teks Nota'),
                   ),
                 ),
               ],
@@ -254,6 +266,7 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -263,7 +276,7 @@ class _DetailRow extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: const TextStyle(color: Colors.grey, fontSize: 13),
+              style: TextStyle(color: c.mutedInk, fontSize: 13),
             ),
           ),
           const SizedBox(width: 12),
@@ -271,7 +284,13 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                  color: c.ink,
+                ),
+              ),
             ),
           ),
         ],

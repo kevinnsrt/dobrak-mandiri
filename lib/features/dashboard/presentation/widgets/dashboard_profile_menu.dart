@@ -1,72 +1,100 @@
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
+import 'package:dobrak_mandiri_app/providers/theme_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Menu profil & logout bersama untuk semua dashboard peran.
+/// Menu profil, pengalih tema, & logout bersama untuk semua ruang kerja peran.
 class DashboardProfileMenu extends StatelessWidget {
   const DashboardProfileMenu({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final auth = context.watch<AuthProvider>();
+    final themeProvider = Provider.of<ThemeProvider?>(context);
     final session = auth.session;
 
     return PopupMenuButton<String>(
       tooltip: 'Menu Akun',
-      icon: const CircleAvatar(
-        backgroundColor: Colors.white24,
-        child: Icon(Icons.person, color: Colors.white),
+      icon: CircleAvatar(
+        backgroundColor: c.brandTint,
+        child: Icon(Icons.person_outline, color: c.brandText),
       ),
       onSelected: (value) async {
-        if (value == 'logout') {
+        if (value == 'toggle_theme' && themeProvider != null) {
+          await themeProvider.toggleTheme();
+        } else if (value == 'logout') {
           await context.read<AuthProvider>().logout();
         }
       },
       itemBuilder: (_) => [
-        PopupMenuItem(
+        PopupMenuItem<String>(
           enabled: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 session?.name ?? 'Karyawan',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
                 ),
               ),
               if (session?.email.isNotEmpty ?? false)
                 Text(
                   session!.email,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.mutedText,
+                    color: c.mutedInk,
                   ),
                 ),
               const SizedBox(height: 4),
               Text(
-                'Role: ${session?.role.displayLabel ?? 'KASIR'}'
+                'Peran: ${session?.role.displayLabel ?? 'KASIR'}'
                 '${(session?.isLocalDemo ?? false) ? ' (Lokal)' : ''}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.primaryGreen,
+                  fontWeight: FontWeight.w700,
+                  color: c.brandText,
                 ),
               ),
             ],
           ),
         ),
         const PopupMenuDivider(),
-        const PopupMenuItem(
+        if (themeProvider != null)
+          PopupMenuItem<String>(
+            value: 'toggle_theme',
+            child: Row(
+              children: [
+                Icon(
+                  themeProvider.isDarkMode
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                  color: c.ink,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  themeProvider.isDarkMode ? 'Mode Terang' : 'Mode Gelap',
+                  style: TextStyle(color: c.ink),
+                ),
+              ],
+            ),
+          ),
+        PopupMenuItem<String>(
           value: 'logout',
           child: Row(
             children: [
-              Icon(Icons.logout, color: AppTheme.dangerRed, size: 20),
-              SizedBox(width: 8),
+              Icon(Icons.logout, color: c.danger, size: 20),
+              const SizedBox(width: 10),
               Text(
                 'Keluar (Logout)',
-                style: TextStyle(color: AppTheme.dangerRed),
+                style: TextStyle(
+                  color: c.danger,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),

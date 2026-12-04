@@ -2,7 +2,7 @@ import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Menampilkan notifikasi melayang di root Overlay (di atas modal dialog & bottom sheet)
-/// sehingga pesan tidak tertutup backdrop gelap dialog.
+/// dengan rasio kontras tinggi pada tema terang maupun gelap.
 void showOverlayToast(
   BuildContext context,
   String message, {
@@ -34,11 +34,16 @@ void showOverlayToast(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: isError ? AppTheme.dangerRed : const Color(0xFF323232),
-              borderRadius: BorderRadius.circular(12),
+              color: isError
+                  ? const Color(0xFF991B1B)
+                  : const Color(0xFF1F2622),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.16),
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.24),
+                  color: Colors.black.withValues(alpha: 0.22),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),

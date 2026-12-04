@@ -1,5 +1,6 @@
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
 import 'package:dobrak_mandiri_app/core/utils/currency_formatter.dart';
+import 'package:dobrak_mandiri_app/core/widgets/app_state_view.dart';
 import 'package:dobrak_mandiri_app/core/widgets/overlay_toast.dart';
 import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
 import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/item_discount_dialog.dart';
@@ -7,7 +8,7 @@ import 'package:dobrak_mandiri_app/providers/pos_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Panel isi keranjang kasir yang dapat dipakai di bottom sheet (HP) maupun split-panel (tablet).
+/// Panel isi keranjang kasir yang responsif di bottom sheet (HP) maupun split-panel (tablet).
 class CartSummaryPanel extends StatelessWidget {
   const CartSummaryPanel({
     super.key,
@@ -33,6 +34,7 @@ class CartSummaryPanel extends StatelessWidget {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
+          final c = context.palette;
           final rawValue =
               double.tryParse(controller.text.replaceAll('.', '').trim()) ?? 0;
           String? liveError;
@@ -44,10 +46,13 @@ class CartSummaryPanel extends StatelessWidget {
                 'Nominal diskon tidak boleh melebihi subtotal (${CurrencyFormatter.formatRupiah(pos.subtotalAfterItemDiscount)}).';
           }
 
+          void submitDiscount() {
+            if (liveError != null) return;
+            pos.setGlobalDiscount(type: selectedType, value: rawValue);
+            Navigator.pop(dialogContext);
+          }
+
           return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
             title: const Text('Atur Diskon Global'),
             content: SizedBox(
               width: 420,
@@ -58,7 +63,9 @@ class CartSummaryPanel extends StatelessWidget {
                   children: [
                     Text(
                       'Berlaku pada subtotal setelah diskon item (${CurrencyFormatter.formatRupiah(pos.subtotalAfterItemDiscount)}).',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      style: AppTheme.tabular(
+                        TextStyle(fontSize: 13, color: c.mutedInk),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -68,15 +75,15 @@ class CartSummaryPanel extends StatelessWidget {
                         style: ButtonStyle(
                           backgroundColor: WidgetStateProperty.resolveWith((states) {
                             if (states.contains(WidgetState.selected)) {
-                              return AppTheme.lightGreenBg;
+                              return c.brandTint;
                             }
                             return null;
                           }),
                           foregroundColor: WidgetStateProperty.resolveWith((states) {
                             if (states.contains(WidgetState.selected)) {
-                              return AppTheme.primaryGreen;
+                              return c.brandText;
                             }
-                            return Colors.black87;
+                            return c.ink;
                           }),
                         ),
                         segments: const [
@@ -115,6 +122,8 @@ class CartSummaryPanel extends StatelessWidget {
                     TextField(
                       controller: controller,
                       keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => submitDiscount(),
                       onChanged: (_) => setDialogState(() {}),
                       decoration: InputDecoration(
                         labelText: selectedType == DiscountType.percent
@@ -135,14 +144,11 @@ class CartSummaryPanel extends StatelessWidget {
                   pos.setGlobalDiscount(type: DiscountType.nominal, value: 0);
                   Navigator.pop(dialogContext);
                 },
-                child: const Text('Hapus Diskon', style: TextStyle(color: Colors.red)),
+                style: TextButton.styleFrom(foregroundColor: c.danger),
+                child: const Text('Hapus Diskon'),
               ),
               ElevatedButton(
-                onPressed: () {
-                  if (liveError != null) return;
-                  pos.setGlobalDiscount(type: selectedType, value: rawValue);
-                  Navigator.pop(dialogContext);
-                },
+                onPressed: submitDiscount,
                 child: const Text('Terapkan'),
               ),
             ],
@@ -154,6 +160,7 @@ class CartSummaryPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final pos = context.watch<PosProvider>();
 
     Widget buildHeader() {
@@ -163,9 +170,12 @@ class CartSummaryPanel extends StatelessWidget {
           Expanded(
             child: Text(
               'Keranjang (${pos.totalItemCount} Item)',
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                ),
               ),
             ),
           ),
@@ -175,11 +185,9 @@ class CartSummaryPanel extends StatelessWidget {
                 pos.clearCart();
                 if (isBottomSheet) Navigator.pop(context);
               },
-              icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-              label: const Text(
-                'Kosongkan',
-                style: TextStyle(color: Colors.red, fontSize: 13),
-              ),
+              style: TextButton.styleFrom(foregroundColor: c.danger),
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: const Text('Kosongkan'),
             ),
           if (isBottomSheet)
             IconButton(
@@ -192,25 +200,10 @@ class CartSummaryPanel extends StatelessWidget {
     }
 
     Widget buildEmptyState() {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.shopping_cart_outlined,
-                size: 48,
-                color: Colors.grey,
-              ),
-              SizedBox(height: 8),
-              Text(
-                'Belum ada barang dipilih',
-                style: TextStyle(color: Colors.grey),
-              ),
-            ],
-          ),
-        ),
+      return const AppEmptyState(
+        icon: Icons.shopping_cart_outlined,
+        title: 'Belum ada barang dipilih',
+        subtitle: 'Pilih barang dari katalog di samping untuk membuat pesanan baru.',
       );
     }
 
@@ -221,7 +214,7 @@ class CartSummaryPanel extends StatelessWidget {
             ? const NeverScrollableScrollPhysics()
             : const AlwaysScrollableScrollPhysics(),
         itemCount: pos.cartItems.length,
-        separatorBuilder: (_, __) => const Divider(height: 12),
+        separatorBuilder: (_, __) => Divider(height: 12, color: c.hairline),
         itemBuilder: (context, index) {
           final item = pos.cartItems[index];
           return _CartItemRow(
@@ -258,7 +251,7 @@ class CartSummaryPanel extends StatelessWidget {
     List<Widget> buildSummaryFooter() {
       if (pos.isCartEmpty) return const [];
       return [
-        const Divider(),
+        Divider(color: c.hairline),
         _BreakdownRow(
           'Subtotal Kotor',
           CurrencyFormatter.formatRupiah(pos.grossSubtotal),
@@ -267,7 +260,7 @@ class CartSummaryPanel extends StatelessWidget {
           _BreakdownRow(
             'Diskon Item',
             '-${CurrencyFormatter.formatRupiah(pos.totalItemDiscount)}',
-            valueColor: Colors.orange.shade800,
+            valueColor: c.warning,
           ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -276,22 +269,22 @@ class CartSummaryPanel extends StatelessWidget {
               child: TextButton.icon(
                 onPressed: () => _showGlobalDiscountDialog(context, pos),
                 style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(48, 44),
                 ),
-                icon: const Icon(
+                icon: Icon(
                   Icons.local_offer_outlined,
                   size: 16,
-                  color: AppTheme.primaryGreen,
+                  color: c.brandText,
                 ),
                 label: Text(
                   pos.globalDiscountAmount > 0
                       ? 'Ubah Diskon Global'
                       : '+ Diskon Global',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryGreen,
+                    color: c.brandText,
                   ),
                 ),
               ),
@@ -301,59 +294,81 @@ class CartSummaryPanel extends StatelessWidget {
               pos.globalDiscountAmount > 0
                   ? '-${CurrencyFormatter.formatRupiah(pos.globalDiscountAmount)}'
                   : 'Rp 0',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: pos.globalDiscountAmount > 0
-                    ? Colors.orange.shade800
-                    : Colors.grey,
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: pos.globalDiscountAmount > 0
+                      ? c.warning
+                      : c.mutedInk,
+                ),
               ),
             ),
           ],
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Checkbox(
-                    value: pos.includePpn,
-                    activeColor: AppTheme.primaryGreen,
-                    visualDensity: VisualDensity.compact,
-                    onChanged: (val) => pos.togglePpn(val ?? true),
+        InkWell(
+          onTap: () => pos.togglePpn(!pos.includePpn),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        value: pos.includePpn,
+                        activeColor: c.brand,
+                        onChanged: (val) => pos.togglePpn(val ?? true),
+                      ),
+                      Flexible(
+                        child: Text(
+                          'PPN (11%)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const Flexible(
-                    child: Text(
-                      'PPN (11%)',
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  CurrencyFormatter.formatRupiah(pos.ppnAmount),
+                  style: AppTheme.tabular(
+                    TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: c.ink,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Text(
-              CurrencyFormatter.formatRupiah(pos.ppnAmount),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppTheme.lightGreenBg,
-            borderRadius: BorderRadius.circular(12),
+            color: c.brandTint,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Flexible(
+              Flexible(
                 child: Text(
                   'Total Bayar',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: c.ink,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -361,10 +376,12 @@ class CartSummaryPanel extends StatelessWidget {
                 child: Text(
                   CurrencyFormatter.formatRupiah(pos.grandTotal),
                   textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                    color: AppTheme.primaryGreen,
+                  style: AppTheme.tabular(
+                    TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      color: c.brandText,
+                    ),
                   ),
                 ),
               ),
@@ -380,9 +397,9 @@ class CartSummaryPanel extends StatelessWidget {
               onPressed: onProceedCheckout,
               icon: const Icon(Icons.payments_outlined),
               label: const Text(
-                'PROSES PEMBAYARAN',
+                'Proses Pembayaran',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
               ),
             ),
           ),
@@ -391,7 +408,7 @@ class CartSummaryPanel extends StatelessWidget {
     }
 
     return Container(
-      color: Colors.white,
+      color: c.cardBg,
       child: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -412,7 +429,7 @@ class CartSummaryPanel extends StatelessWidget {
                           width: 40,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
+                            color: c.borderSubtle,
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),
@@ -420,7 +437,7 @@ class CartSummaryPanel extends StatelessWidget {
                       const SizedBox(height: 12),
                     ],
                     buildHeader(),
-                    const Divider(),
+                    Divider(color: c.hairline),
                     if (pos.isCartEmpty)
                       buildEmptyState()
                     else
@@ -442,7 +459,7 @@ class CartSummaryPanel extends StatelessWidget {
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
+                          color: c.borderSubtle,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -450,7 +467,7 @@ class CartSummaryPanel extends StatelessWidget {
                     const SizedBox(height: 12),
                   ],
                   buildHeader(),
-                  const Divider(),
+                  Divider(color: c.hairline),
                   Expanded(
                     child: pos.isCartEmpty
                         ? buildEmptyState()
@@ -484,50 +501,62 @@ class _CartItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     final p = item.product;
     final isLargeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
 
     final info = InkWell(
       onTap: onEdit,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            p.name,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${CurrencyFormatter.formatRupiah(p.price)} x ${item.quantity} ${p.unit}',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-          if (item.discountAmount > 0)
+      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              'Diskon: -${CurrencyFormatter.formatRupiah(item.discountAmount)}',
+              p.name,
               style: TextStyle(
-                fontSize: 11,
-                color: Colors.orange.shade800,
-                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: c.ink,
               ),
             ),
-          const SizedBox(height: 2),
-          Text(
-            CurrencyFormatter.formatRupiah(item.netSubtotal),
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.primaryGreen,
+            const SizedBox(height: 2),
+            Text(
+              '${CurrencyFormatter.formatRupiah(p.price)} x ${item.quantity} ${p.unit}',
+              style: AppTheme.tabular(
+                TextStyle(fontSize: 12, color: c.mutedInk),
+              ),
             ),
-          ),
-        ],
+            if (item.discountAmount > 0)
+              Text(
+                'Diskon: -${CurrencyFormatter.formatRupiah(item.discountAmount)}',
+                style: AppTheme.tabular(
+                  TextStyle(
+                    fontSize: 12,
+                    color: c.warning,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 2),
+            Text(
+              CurrencyFormatter.formatRupiah(item.netSubtotal),
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: c.brandText,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
 
-    final controls = Row(
-      mainAxisSize: MainAxisSize.min,
+    final controls = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         IconButton(
           icon: const Icon(Icons.edit_outlined, size: 18),
@@ -536,22 +565,30 @@ class _CartItemRow extends StatelessWidget {
         ),
         IconButton(
           icon: const Icon(Icons.remove_circle_outline, size: 20),
+          tooltip: 'Kurangi jumlah',
           onPressed: onDecrease,
         ),
-        Text(
-          '${item.quantity}',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            '${item.quantity}',
+            style: AppTheme.tabular(
+              TextStyle(fontWeight: FontWeight.w700, color: c.ink),
+            ),
+          ),
         ),
         IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.add_circle_outline,
             size: 20,
-            color: AppTheme.primaryGreen,
+            color: c.brandText,
           ),
+          tooltip: 'Tambah jumlah',
           onPressed: onIncrease,
         ),
         IconButton(
-          icon: const Icon(Icons.close, size: 18, color: Colors.red),
+          icon: Icon(Icons.close, size: 18, color: c.danger),
+          tooltip: 'Hapus item',
           onPressed: onRemove,
         ),
       ],
@@ -587,6 +624,7 @@ class _BreakdownRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -595,7 +633,7 @@ class _BreakdownRow extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: const TextStyle(fontSize: 13, color: Colors.grey),
+              style: TextStyle(fontSize: 13, color: c.mutedInk),
             ),
           ),
           const SizedBox(width: 8),
@@ -603,10 +641,12 @@ class _BreakdownRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: valueColor ?? Colors.black87,
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: valueColor ?? c.ink,
+                ),
               ),
             ),
           ),

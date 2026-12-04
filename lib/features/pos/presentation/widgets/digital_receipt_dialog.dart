@@ -21,8 +21,9 @@ class DigitalReceiptDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
+
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       contentPadding: const EdgeInsets.all(20),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
@@ -34,27 +35,31 @@ class DigitalReceiptDialog extends StatelessWidget {
               Center(
                 child: Container(
                   padding: const EdgeInsets.all(14),
-                  decoration: const BoxDecoration(
-                    color: AppTheme.lightGreenBg,
+                  decoration: BoxDecoration(
+                    color: c.brandTint,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check_circle_rounded,
-                    color: AppTheme.primaryGreen,
-                    size: 48,
+                    color: c.brandText,
+                    size: 44,
                   ),
                 ),
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Nota Faktur Pembayaran',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                ),
               ),
-              const Text(
+              Text(
                 '${AppConstants.companyName} • ${AppConstants.companyTagline}',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: Colors.grey),
+                style: TextStyle(fontSize: 12, color: c.mutedInk),
               ),
               if (isOfflineSaved) ...[
                 const SizedBox(height: 8),
@@ -64,13 +69,14 @@ class DigitalReceiptDialog extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(8),
+                    color: c.subtleBg,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                    border: Border.all(color: c.borderSubtle),
                   ),
                   child: Text(
                     'Tersimpan di perangkat (Mode Lokal/Offline) & stok otomatis berkurang.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, color: Colors.blue.shade900),
+                    style: TextStyle(fontSize: 12, color: c.ink),
                   ),
                 ),
               ],
@@ -85,9 +91,13 @@ class DigitalReceiptDialog extends StatelessWidget {
                   transaction.customerName!.isNotEmpty)
                 _MetaRow('Pelanggan', transaction.customerName!),
               const Divider(height: 20),
-              const Text(
+              Text(
                 'Rincian Barang',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                ),
               ),
               const SizedBox(height: 6),
               ...transaction.items.map(
@@ -102,17 +112,21 @@ class DigitalReceiptDialog extends StatelessWidget {
                           Expanded(
                             child: Text(
                               item.productName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
+                                color: c.ink,
                               ),
                             ),
                           ),
                           Text(
                             CurrencyFormatter.formatRupiah(item.totalPrice),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
+                            style: AppTheme.tabular(
+                              TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: c.ink,
+                              ),
                             ),
                           ),
                         ],
@@ -120,9 +134,8 @@ class DigitalReceiptDialog extends StatelessWidget {
                       Text(
                         '${item.quantity} ${item.unit} x ${CurrencyFormatter.formatRupiah(item.unitPrice)}'
                         '${item.discountAmount > 0 ? ' (Diskon -${CurrencyFormatter.formatRupiah(item.discountAmount)})' : ''}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade600,
+                        style: AppTheme.tabular(
+                          TextStyle(fontSize: 12, color: c.mutedInk),
                         ),
                       ),
                     ],
@@ -153,25 +166,28 @@ class DigitalReceiptDialog extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppTheme.lightGreenBg,
-                  borderRadius: BorderRadius.circular(10),
+                  color: c.brandTint,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'TOTAL BAYAR',
+                    Text(
+                      'Total Bayar',
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w700,
                         fontSize: 14,
+                        color: c.ink,
                       ),
                     ),
                     Text(
                       CurrencyFormatter.formatRupiah(transaction.grandTotal),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: AppTheme.primaryGreen,
+                      style: AppTheme.tabular(
+                        TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: c.brandText,
+                        ),
                       ),
                     ),
                   ],
@@ -228,18 +244,25 @@ class _MetaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+          Text(label, style: TextStyle(fontSize: 12, color: c.mutedInk)),
           const SizedBox(width: 12),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              style: AppTheme.tabular(
+                TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
+              ),
             ),
           ),
         ],

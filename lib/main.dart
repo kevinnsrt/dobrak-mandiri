@@ -12,6 +12,7 @@ import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
 import 'package:dobrak_mandiri_app/providers/pos_provider.dart';
 import 'package:dobrak_mandiri_app/providers/report_provider.dart';
+import 'package:dobrak_mandiri_app/providers/theme_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -72,6 +73,9 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider<ThemeProvider>(
+          create: (_) => ThemeProvider()..initialize(),
+        ),
         ChangeNotifierProvider<AuthProvider>(
           create: (_) =>
               AuthProvider(authRepository: dependencies.authRepository)
@@ -101,11 +105,18 @@ class MyApp extends StatelessWidget {
         ),
       ],
       child: _AppLifecycleSyncWrapper(
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'STELLIFORM by PT DOBRAK MANDIRI',
-          theme: AppTheme.lightTheme,
-          home: const AuthGatewayPage(),
+        child: Builder(
+          builder: (context) {
+            final themeMode = context.watch<ThemeProvider>().themeMode;
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              title: 'STELLIFORM by PT DOBRAK MANDIRI',
+              theme: AppTheme.lightTheme,
+              darkTheme: AppTheme.darkTheme,
+              themeMode: themeMode,
+              home: const AuthGatewayPage(),
+            );
+          },
         ),
       ),
     );
