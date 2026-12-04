@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dobrak_mandiri_app/core/theme/app_theme.dart';
+import 'package:dobrak_mandiri_app/core/widgets/stelliform_logo.dart';
 import 'package:dobrak_mandiri_app/data/models/cart_item.dart';
 import 'package:dobrak_mandiri_app/data/models/product.dart';
 import 'package:dobrak_mandiri_app/data/models/transaction.dart';
@@ -955,13 +956,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(StelliformLogo), findsOneWidget);
     expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
     await tester.tap(find.byIcon(Icons.dark_mode_outlined));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.light_mode_outlined), findsOneWidget);
+    expect(find.byType(StelliformLogo), findsOneWidget);
 
     await tester.tap(find.text('Masuk'));
     await tester.pumpAndSettle();
+    expect(find.byType(StelliformLogo), findsOneWidget);
     await tester.enterText(
       find.byType(TextFormField).first,
       'kasir@dobrakmandiri.local',
@@ -982,7 +986,17 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1100, 760));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(StelliformLogo), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(null);
+
+    // 2b. Compact NavigationRail (between 720 and 959 width) displays compact logo without DM text badge
+    await tester.binding.setSurfaceSize(const Size(800, 760));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(StelliformLogo), findsOneWidget);
+    expect(find.text('DM'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(null);
 
