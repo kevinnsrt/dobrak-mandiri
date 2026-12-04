@@ -4,13 +4,13 @@ import 'package:dobrak_mandiri_app/core/utils/date_formatter.dart';
 import 'package:dobrak_mandiri_app/core/widgets/status_banner.dart';
 import 'package:dobrak_mandiri_app/data/models/sales_report.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/report_date_picker.dart';
-import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_bar_chart.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_line_chart.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/transaction_detail_sheet.dart';
 import 'package:dobrak_mandiri_app/providers/report_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Halaman Rekapitulasi Laporan Penjualan & Keuangan Harian/Mingguan/Bulanan (Modul C).
+/// Halaman Rekapitulasi Laporan Penjualan & Keuangan Mingguan/Bulanan/Kustom (Modul C).
 class SalesReportPage extends StatefulWidget {
   const SalesReportPage({super.key});
 
@@ -30,7 +30,24 @@ class _SalesReportPageState extends State<SalesReportPage> {
     });
   }
 
-  Future<void> _pickReferenceDate(BuildContext context, ReportProvider provider) async {
+  Future<void> _pickReferenceDate(
+    BuildContext context,
+    ReportProvider provider,
+  ) async {
+    if (provider.selectedPeriod == ReportPeriod.custom) {
+      final pickedRange = await pickCustomDateRange(
+        context,
+        initialRange: DateTimeRange(
+          start: provider.customStartDate,
+          end: provider.customEndDate,
+        ),
+      );
+      if (pickedRange != null) {
+        provider.setCustomDateRange(pickedRange.start, pickedRange.end);
+      }
+      return;
+    }
+
     final picked = await pickReportDate(
       context,
       period: provider.selectedPeriod,
@@ -43,16 +60,19 @@ class _SalesReportPageState extends State<SalesReportPage> {
 
   String _periodTitle(SalesReport report) {
     switch (report.period) {
-      case ReportPeriod.daily:
-        return DateFormatter.formatLongDate(report.referenceDate);
       case ReportPeriod.weekly:
-        final monday = report.referenceDate.subtract(
-          Duration(days: report.referenceDate.weekday - 1),
-        );
+        final monday = weekMondayOf(report.referenceDate);
         final sunday = monday.add(const Duration(days: 6));
         return '${DateFormatter.formatDate(monday)} - ${DateFormatter.formatDate(sunday)}';
       case ReportPeriod.monthly:
         return DateFormatter.formatMonthYear(report.referenceDate);
+      case ReportPeriod.custom:
+        final start = report.customStartDate ?? report.referenceDate;
+        final end = report.customEndDate ?? start;
+        if (DateFormatter.isSameDay(start, end)) {
+          return DateFormatter.formatDate(start);
+        }
+        return '${DateFormatter.formatDate(start)} - ${DateFormatter.formatDate(end)}';
     }
   }
 
@@ -91,7 +111,7 @@ class _SalesReportPageState extends State<SalesReportPage> {
                 const SizedBox(height: 12),
               ],
 
-              // --- Filter Periode: Harian, Mingguan, Bulanan ---
+              // --- Filter Periode: Mingguan, Bulanan, Kustom ---
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -286,7 +306,7 @@ class _SalesReportPageState extends State<SalesReportPage> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      RevenueBarChart(buckets: report.chartBuckets),
+                      RevenueLineChart(buckets: report.chartBuckets),
                     ],
                   ),
                 ),

@@ -99,7 +99,7 @@ void main() {
       expect(receipt, contains('BCA - Ref 55412'));
     });
 
-    test('SalesReport aggregates daily and monthly totals with Tunai & Transfer Manual only', () {
+    test('SalesReport aggregates weekly, monthly, and custom range totals with Tunai & Transfer Manual only', () {
       final today = DateTime(2026, 11, 26, 14, 0);
       final earlierInMonth = DateTime(2026, 11, 10, 11, 0);
 
@@ -150,16 +150,18 @@ void main() {
         ),
       ];
 
-      final daily = SalesReport.fromTransactions(
+      final singleDayCustom = SalesReport.fromTransactions(
         allTransactions: transactions,
-        period: ReportPeriod.daily,
+        period: ReportPeriod.custom,
         referenceDate: today,
+        customStartDate: today,
+        customEndDate: today,
       );
-      expect(daily.totalTransactions, equals(1));
-      expect(daily.totalRevenue, equals(210000.0));
-      expect(daily.totalItemsSold, equals(3));
-      expect(daily.cashTotal, equals(210000.0));
-      expect(daily.manualTransferTotal, equals(0.0));
+      expect(singleDayCustom.totalTransactions, equals(1));
+      expect(singleDayCustom.totalRevenue, equals(210000.0));
+      expect(singleDayCustom.totalItemsSold, equals(3));
+      expect(singleDayCustom.cashTotal, equals(210000.0));
+      expect(singleDayCustom.manualTransferTotal, equals(0.0));
 
       final monthly = SalesReport.fromTransactions(
         allTransactions: transactions,
@@ -720,8 +722,10 @@ void main() {
       // BUG-014: Transaksi 602 yang list-nya tanpa detail ter-hydrate lewat /transaksi/602
       final report = SalesReport.fromTransactions(
         allTransactions: trxRepo.transactions,
-        period: ReportPeriod.daily,
+        period: ReportPeriod.custom,
         referenceDate: expectedLocal,
+        customStartDate: expectedLocal,
+        customEndDate: expectedLocal,
       );
       expect(
         report.topProducts.any((p) => p.name == 'Barang Pesanan'),
@@ -735,6 +739,119 @@ void main() {
         report.topProducts.any((p) => p.name == 'Paku Uji QA 5cm'),
         isTrue,
       );
+    });
+
+    test('IMP-001: ReportPeriod exposes Mingguan, Bulanan, Kustom and buckets custom ranges accurately', () {
+      expect(
+        ReportPeriod.values.map((p) => p.label).toList(),
+        equals(['Mingguan', 'Bulanan', 'Kustom']),
+      );
+
+      final transactions = [
+        Transaction(
+          id: 10,
+          invoiceNumber: 'INV/10',
+          timestamp: DateTime(2026, 11, 2, 10, 0),
+          cashierName: 'Kasir',
+          items: const [
+            TransactionItem(
+              productId: 1,
+              sku: 'SKU-1',
+              productName: 'Semen',
+              unitPrice: 50000,
+              quantity: 2,
+            ),
+          ],
+          grossSubtotal: 100000,
+          subtotal: 100000,
+          ppn: 0,
+          grandTotal: 100000,
+          paymentMethod: PaymentMethod.cash,
+          cashPaid: 100000,
+          change: 0,
+        ),
+        Transaction(
+          id: 11,
+          invoiceNumber: 'INV/11',
+          timestamp: DateTime(2026, 11, 5, 15, 0),
+          cashierName: 'Kasir',
+          items: const [
+            TransactionItem(
+              productId: 2,
+              sku: 'SKU-2',
+              productName: 'Cat',
+              unitPrice: 75000,
+              quantity: 2,
+            ),
+          ],
+          grossSubtotal: 150000,
+          subtotal: 150000,
+          ppn: 0,
+          grandTotal: 150000,
+          paymentMethod: PaymentMethod.manualTransfer,
+          cashPaid: 150000,
+          change: 0,
+        ),
+        Transaction(
+          id: 12,
+          invoiceNumber: 'INV/12',
+          timestamp: DateTime(2026, 12, 15, 9, 0),
+          cashierName: 'Kasir',
+          items: const [
+            TransactionItem(
+              productId: 2,
+              sku: 'SKU-2',
+              productName: 'Cat',
+              unitPrice: 80000,
+              quantity: 1,
+            ),
+          ],
+          grossSubtotal: 80000,
+          subtotal: 80000,
+          ppn: 0,
+          grandTotal: 80000,
+          paymentMethod: PaymentMethod.cash,
+          cashPaid: 80000,
+          change: 0,
+        ),
+      ];
+
+      // 5-day range (<=10 days): 1 bucket per day + swaps reversed dates automatically
+      final fiveDay = SalesReport.fromTransactions(
+        allTransactions: transactions,
+        period: ReportPeriod.custom,
+        referenceDate: DateTime(2026, 11, 5),
+        customStartDate: DateTime(2026, 11, 5),
+        customEndDate: DateTime(2026, 11, 1),
+      );
+      expect(fiveDay.customStartDate, equals(DateTime(2026, 11, 1)));
+      expect(fiveDay.customEndDate, equals(DateTime(2026, 11, 5)));
+      expect(fiveDay.totalRevenue, equals(250000.0));
+      expect(fiveDay.chartBuckets.length, equals(5));
+      expect(fiveDay.chartBuckets[1].revenue, equals(100000.0));
+      expect(fiveDay.chartBuckets[4].revenue, equals(150000.0));
+
+      // 30-day range (11-60 days): grouped into readable ~6 buckets
+      final thirtyDay = SalesReport.fromTransactions(
+        allTransactions: transactions,
+        period: ReportPeriod.custom,
+        referenceDate: DateTime(2026, 11, 30),
+        customStartDate: DateTime(2026, 11, 1),
+        customEndDate: DateTime(2026, 11, 30),
+      );
+      expect(thirtyDay.chartBuckets.length, inInclusiveRange(4, 7));
+      expect(thirtyDay.totalRevenue, equals(250000.0));
+
+      // >60-day multi-month range: monthly buckets
+      final ninetyDay = SalesReport.fromTransactions(
+        allTransactions: transactions,
+        period: ReportPeriod.custom,
+        referenceDate: DateTime(2027, 1, 10),
+        customStartDate: DateTime(2026, 11, 1),
+        customEndDate: DateTime(2027, 1, 10),
+      );
+      expect(ninetyDay.chartBuckets.length, equals(3));
+      expect(ninetyDay.totalRevenue, equals(330000.0));
     });
   });
 }

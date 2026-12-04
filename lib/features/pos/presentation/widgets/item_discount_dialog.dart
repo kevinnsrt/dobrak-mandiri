@@ -50,6 +50,18 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
 
   double get _previewGross => widget.cartItem.product.price * (_parsedQty > 0 ? _parsedQty : 0);
 
+  String? get _liveDiscountWarning {
+    if (_discountType == DiscountType.percent && _parsedDiscount > 100) {
+      return 'Persentase diskon tidak boleh melebihi 100%.';
+    }
+    if (_discountType == DiscountType.nominal &&
+        _parsedQty > 0 &&
+        _parsedDiscount > _previewGross) {
+      return 'Nilai diskon nominal tidak boleh melebihi Subtotal Kotor (${CurrencyFormatter.formatRupiah(_previewGross)}).';
+    }
+    return null;
+  }
+
   double get _previewDiscountAmount {
     if (_parsedDiscount <= 0 || _previewGross <= 0) return 0;
     if (_discountType == DiscountType.percent) {
@@ -82,6 +94,15 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
     if (_discountType == DiscountType.percent && _parsedDiscount > 100) {
       setState(() {
         _errorText = 'Persentase diskon tidak boleh melebihi 100%.';
+      });
+      return;
+    }
+
+    if (_discountType == DiscountType.nominal &&
+        _parsedDiscount > _previewGross) {
+      setState(() {
+        _errorText =
+            'Nilai diskon nominal tidak boleh melebihi Subtotal Kotor (${CurrencyFormatter.formatRupiah(_previewGross)}).';
       });
       return;
     }
@@ -192,19 +213,21 @@ class _ItemDiscountDialogState extends State<ItemDiscountDialog> {
                     ? 'Nilai Diskon (%)'
                     : 'Nilai Diskon (Rp)',
                 hintText: _discountType == DiscountType.percent ? '0 - 100' : '0',
+                errorText: _liveDiscountWarning,
+                errorMaxLines: 3,
                 suffixIcon: _discountController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear),
                         onPressed: () {
                           _discountController.clear();
-                          setState(() {});
+                          setState(() => _errorText = null);
                         },
                       )
                     : null,
               ),
               onChanged: (_) => setState(() => _errorText = null),
             ),
-            if (_errorText != null) ...[
+            if (_errorText != null && _errorText != _liveDiscountWarning) ...[
               const SizedBox(height: 10),
               Text(
                 _errorText!,

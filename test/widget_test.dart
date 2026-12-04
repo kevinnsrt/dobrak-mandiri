@@ -18,10 +18,12 @@ import 'package:dobrak_mandiri_app/features/inventory/presentation/pages/invento
 import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/product_detail_sheet.dart';
 import 'package:dobrak_mandiri_app/features/inventory/presentation/widgets/product_form_dialog.dart';
 import 'package:dobrak_mandiri_app/features/pos/presentation/pages/pos_order_page.dart';
+import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/cart_summary_panel.dart';
 import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/item_discount_dialog.dart';
 import 'package:dobrak_mandiri_app/features/pos/presentation/widgets/payment_checkout_dialog.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/sales_report_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/transaction_history_page.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_line_chart.dart';
 import 'package:dobrak_mandiri_app/main.dart';
 import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
@@ -598,5 +600,342 @@ void main() {
     }
 
     await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('IMP-001: OwnerDashboardPage and SalesReportPage use RevenueLineChart with Mingguan, Bulanan, and Kustom (no Harian)', (tester) async {
+    final storage = LocalStorageService();
+    await storage.saveSession(
+      const UserSession(
+        token: 'owner-token',
+        name: 'Owner Toko',
+        email: 'owner@dobrakmandiri.local',
+        rawRole: 'OWNER',
+      ),
+    );
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    await invRepo.loadProducts();
+    final trxRepo = TransactionRepository(
+      transactionService: TransactionService(
+        apiClient: apiClient,
+        localStorage: storage,
+      ),
+      localStorage: storage,
+      inventoryRepository: invRepo,
+    );
+    final authProvider = AuthProvider(
+      authRepository: AuthRepository(
+        authService: AuthService(apiClient: apiClient, localStorage: storage),
+        localStorage: storage,
+      ),
+    );
+    await authProvider.initialize();
+    final invProvider = InventoryProvider(inventoryRepository: invRepo);
+    final repProvider = ReportProvider(transactionRepository: trxRepo);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider.value(value: invProvider),
+          ChangeNotifierProvider.value(value: repProvider),
+        ],
+        child: const MaterialApp(home: OwnerDashboardPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RevenueLineChart), findsOneWidget);
+    expect(find.text('Mingguan'), findsOneWidget);
+    expect(find.text('Bulanan'), findsOneWidget);
+    expect(find.text('Kustom'), findsOneWidget);
+    expect(find.text('Harian'), findsNothing);
+
+    await tester.tap(find.text('Kustom'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: repProvider,
+        child: const MaterialApp(home: SalesReportPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RevenueLineChart), findsOneWidget);
+    expect(find.text('Mingguan'), findsOneWidget);
+    expect(find.text('Bulanan'), findsOneWidget);
+    expect(find.text('Kustom'), findsOneWidget);
+    expect(find.text('Harian'), findsNothing);
+
+    await tester.tap(find.text('Kustom'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.calendar_today));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih Rentang Tanggal'), findsOneWidget);
+    expect(find.text('Terapkan'), findsOneWidget);
+  });
+
+  testWidgets('IMP-002 & IMP-003: Inventory summary cards are static, search excludes location, and Lokasi dropdown filters location', (tester) async {
+    final storage = LocalStorageService();
+    await storage.saveSession(
+      const UserSession(
+        token: 'gudang-token',
+        name: 'Staf Gudang',
+        email: 'gudang@dobrakmandiri.local',
+        rawRole: 'GUDANG',
+      ),
+    );
+    final apiClient = ApiClient(
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('/kategori')) {
+          return http.Response(
+            jsonEncode([
+              {'id_kategori': 1, 'nama_kategori': 'Bahan Bangunan'},
+              {'id_kategori': 2, 'nama_kategori': 'Cat & Pelapis'},
+            ]),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/stok') && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id_produk': 1,
+                  'kode_sku': 'SKU-1001',
+                  'nama_produk': 'Semen Portland',
+                  'kategori': 'Bahan Bangunan',
+                  'harga': 68000,
+                  'kuantitas': 100,
+                  'stok_minimum': 20,
+                  'lokasi': 'Gudang Utama',
+                  'satuan': 'Sak',
+                },
+                {
+                  'id_produk': 2,
+                  'kode_sku': 'SKU-2002',
+                  'nama_produk': 'Cat Tembok',
+                  'kategori': 'Cat & Pelapis',
+                  'harga': 45000,
+                  'kuantitas': 3,
+                  'stok_minimum': 5,
+                  'lokasi': 'Rak Depan',
+                  'satuan': 'Kaleng',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
+      }),
+    );
+
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    await invRepo.loadProducts();
+
+    final authProvider = AuthProvider(
+      authRepository: AuthRepository(
+        authService: AuthService(apiClient: apiClient, localStorage: storage),
+        localStorage: storage,
+      ),
+    );
+    await authProvider.initialize();
+    final invProvider = InventoryProvider(inventoryRepository: invRepo);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider.value(value: invProvider),
+        ],
+        child: const MaterialApp(home: InventoryListPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // IMP-002: Tapping Menipis summary card must NOT filter the list
+    await tester.tap(find.text('Menipis').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Semen Portland'), findsOneWidget);
+    expect(find.text('Cat Tembok'), findsOneWidget);
+
+    // Status dropdown still filters properly
+    await tester.tap(find.text('Semua Status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stok Menipis').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Semen Portland'), findsNothing);
+    expect(find.text('Cat Tembok'), findsOneWidget);
+
+    // Reset Status dropdown
+    await tester.tap(find.text('Stok Menipis').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Semua Status').last);
+    await tester.pumpAndSettle();
+
+    // IMP-003: Searching location keyword 'Gudang Utama' must NOT match items
+    await tester.enterText(find.byType(TextField), 'Gudang Utama');
+    await tester.pumpAndSettle();
+    expect(find.text('Semen Portland'), findsNothing);
+    expect(find.text('Cat Tembok'), findsNothing);
+    expect(find.text('Tidak ada barang sesuai filter'), findsOneWidget);
+
+    // Searching by SKU still matches
+    await tester.enterText(find.byType(TextField), 'SKU-2002');
+    await tester.pumpAndSettle();
+    expect(find.text('Cat Tembok'), findsOneWidget);
+    expect(find.text('Semen Portland'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+
+    // Filtering by Lokasi dropdown isolates items by storage location
+    await tester.tap(find.text('Semua Lokasi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rak Depan').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Cat Tembok'), findsOneWidget);
+    expect(find.text('Semen Portland'), findsNothing);
+
+    // Verify 4 filter dropdowns render without overflow at 2.0x text scale on 390x844
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authProvider),
+          ChangeNotifierProvider.value(value: invProvider),
+        ],
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: InventoryListPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('IMP-004: ItemDiscountDialog rejects nominal discount exceeding Subtotal Kotor', (tester) async {
+    final storage = LocalStorageService();
+    final apiClient = _buildStandardMockClient();
+    final invRepo = InventoryRepository(
+      stockService: StockService(apiClient: apiClient, localStorage: storage),
+      localStorage: storage,
+    );
+    final trxRepo = TransactionRepository(
+      transactionService: TransactionService(
+        apiClient: apiClient,
+        localStorage: storage,
+      ),
+      localStorage: storage,
+      inventoryRepository: invRepo,
+    );
+
+    const product = Product(
+      id: 1,
+      sku: 'SKU-1',
+      name: 'Cat Dasar 1kg',
+      category: 'Cat & Pelapis',
+      price: 30000,
+      stock: 10,
+      unit: 'Kaleng',
+    );
+    final posProvider = PosProvider(
+      inventoryRepository: invRepo,
+      transactionRepository: trxRepo,
+    );
+    posProvider.addItem(product);
+    posProvider.setItemQuantity(product, 2); // Subtotal Kotor = Rp 60.000
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: posProvider,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ItemDiscountDialog(cartItem: posProvider.cartItems.first),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Input Rp 100.000.000 (> Rp 60.000) -> inline error must appear & save must block
+    await tester.enterText(find.byType(TextField).last, '100000000');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('tidak boleh melebihi Subtotal Kotor'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ItemDiscountDialog), findsOneWidget);
+    expect(posProvider.cartItems.first.discountValue, equals(0));
+
+    // Input valid nominal discount Rp 10.000 -> warning disappears & saves cleanly
+    await tester.enterText(find.byType(TextField).last, '10000');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('tidak boleh melebihi Subtotal Kotor'),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ItemDiscountDialog), findsNothing);
+    expect(posProvider.cartItems.first.discountValue, equals(10000));
+
+    // Also verify Global Discount dialog in CartSummaryPanel validates nominal <= subtotalAfterItemDiscount (Rp 50.000)
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: posProvider,
+        child: MaterialApp(
+          key: const ValueKey('global-discount-app'),
+          home: Scaffold(
+            body: CartSummaryPanel(onProceedCheckout: () {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('+ Diskon Global'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '999999');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('tidak boleh melebihi subtotal'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Terapkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Atur Diskon Global'), findsOneWidget);
+    expect(posProvider.globalDiscountValue, equals(0));
+
+    await tester.enterText(find.byType(TextField), '5000');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terapkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Atur Diskon Global'), findsNothing);
+    expect(posProvider.globalDiscountValue, equals(5000));
   });
 }
