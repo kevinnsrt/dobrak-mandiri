@@ -9,7 +9,7 @@ import 'package:dobrak_mandiri_app/features/inventory/presentation/pages/invento
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/sales_report_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/pages/transaction_history_page.dart';
 import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/report_date_picker.dart';
-import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_bar_chart.dart';
+import 'package:dobrak_mandiri_app/features/reports/presentation/widgets/revenue_line_chart.dart';
 import 'package:dobrak_mandiri_app/providers/auth_provider.dart';
 import 'package:dobrak_mandiri_app/providers/inventory_provider.dart';
 import 'package:dobrak_mandiri_app/providers/report_provider.dart';
@@ -43,6 +43,20 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
   }
 
   Future<void> _selectDate(BuildContext context, ReportProvider report) async {
+    if (report.selectedPeriod == ReportPeriod.custom) {
+      final pickedRange = await pickCustomDateRange(
+        context,
+        initialRange: DateTimeRange(
+          start: report.customStartDate,
+          end: report.customEndDate,
+        ),
+      );
+      if (pickedRange != null) {
+        report.setCustomDateRange(pickedRange.start, pickedRange.end);
+      }
+      return;
+    }
+
     final picked = await pickReportDate(
       context,
       period: report.selectedPeriod,
@@ -62,7 +76,10 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     if (report.selectedPeriod == ReportPeriod.monthly) {
       return DateFormatter.formatMonthYear(report.selectedDate);
     }
-    return DateFormatter.formatDate(report.selectedDate);
+    if (DateFormatter.isSameDay(report.customStartDate, report.customEndDate)) {
+      return DateFormatter.formatDate(report.customStartDate);
+    }
+    return '${DateFormatter.formatDate(report.customStartDate)} - ${DateFormatter.formatDate(report.customEndDate)}';
   }
 
   void _showTeamAccessModal(BuildContext context) {
@@ -388,7 +405,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                           }).toList(),
                         ),
                         const SizedBox(height: 14),
-                        RevenueBarChart(buckets: activeReport.chartBuckets),
+                        RevenueLineChart(buckets: activeReport.chartBuckets),
                       ],
                     ),
                   ),

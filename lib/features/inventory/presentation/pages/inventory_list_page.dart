@@ -27,6 +27,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedCategory = 'Semua';
+  String _selectedLocation = 'Semua Lokasi';
   late String _selectedStatus;
   String _sortBy = 'Nama A-Z';
 
@@ -56,15 +57,26 @@ class _InventoryListPageState extends State<InventoryListPage> {
     return set.toList();
   }
 
+  List<String> _buildLocations(List<Product> products) {
+    final set = <String>{'Semua Lokasi'};
+    for (final p in products) {
+      if (p.location.trim().isNotEmpty) {
+        set.add(p.location.trim());
+      }
+    }
+    return set.toList();
+  }
+
   List<Product> _filterAndSort(List<Product> products) {
     final query = _searchQuery.toLowerCase().trim();
     final filtered = products.where((item) {
       final matchesSearch = query.isEmpty ||
           item.name.toLowerCase().contains(query) ||
-          item.sku.toLowerCase().contains(query) ||
-          item.location.toLowerCase().contains(query);
+          item.sku.toLowerCase().contains(query);
       final matchesCategory =
           _selectedCategory == 'Semua' || item.category == _selectedCategory;
+      final matchesLocation = _selectedLocation == 'Semua Lokasi' ||
+          item.location.trim() == _selectedLocation;
 
       final matchesStatus = switch (_selectedStatus) {
         'Stok Menipis' => item.isLowStock,
@@ -73,7 +85,10 @@ class _InventoryListPageState extends State<InventoryListPage> {
         _ => true,
       };
 
-      return matchesSearch && matchesCategory && matchesStatus;
+      return matchesSearch &&
+          matchesCategory &&
+          matchesLocation &&
+          matchesStatus;
     }).toList();
 
     switch (_sortBy) {
@@ -102,6 +117,10 @@ class _InventoryListPageState extends State<InventoryListPage> {
     if (!categories.contains(_selectedCategory)) {
       _selectedCategory = 'Semua';
     }
+    final locations = _buildLocations(inventory.products);
+    if (!locations.contains(_selectedLocation)) {
+      _selectedLocation = 'Semua Lokasi';
+    }
     final items = _filterAndSort(inventory.products);
 
     Widget buildCategoryDropdown() => DropdownButtonFormField<String>(
@@ -124,6 +143,29 @@ class _InventoryListPageState extends State<InventoryListPage> {
               .toList(),
           onChanged: (v) {
             if (v != null) setState(() => _selectedCategory = v);
+          },
+        );
+
+    Widget buildLocationDropdown() => DropdownButtonFormField<String>(
+          initialValue: _selectedLocation,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Lokasi',
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+          ),
+          items: locations
+              .map(
+                (loc) => DropdownMenuItem(
+                  value: loc,
+                  child: Text(loc, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setState(() => _selectedLocation = v);
           },
         );
 
@@ -216,41 +258,35 @@ class _InventoryListPageState extends State<InventoryListPage> {
           builder: (context, constraints) {
             final useTwoRowStat =
                 isLargeText && constraints.maxWidth < 460;
-            final useStackedFilters =
-                isLargeText && constraints.maxWidth < 520;
+            final useSingleColumnFilters =
+                isLargeText && constraints.maxWidth < 420;
+            final useWideFilterRow =
+                !isLargeText && constraints.maxWidth >= 680;
 
             final statBoxes = [
-              _StatFilterBox(
+              _StatSummaryBox(
                 title: 'Total SKU',
                 value: '${inventory.totalSku}',
                 color: AppTheme.primaryGreen,
                 bgColor: AppTheme.lightGreenBg,
-                isSelected: _selectedStatus == 'Semua Status',
-                onTap: () => setState(() => _selectedStatus = 'Semua Status'),
               ),
-              _StatFilterBox(
+              _StatSummaryBox(
                 title: 'Total Unit',
                 value: '${inventory.totalUnits}',
                 color: AppTheme.infoBlue,
                 bgColor: const Color(0xFFE3F2FD),
-                isSelected: false,
-                onTap: () => setState(() => _selectedStatus = 'Semua Status'),
               ),
-              _StatFilterBox(
+              _StatSummaryBox(
                 title: 'Menipis',
                 value: '${inventory.lowStockCount}',
                 color: AppTheme.warningOrange,
                 bgColor: Colors.orange.shade50,
-                isSelected: _selectedStatus == 'Stok Menipis',
-                onTap: () => setState(() => _selectedStatus = 'Stok Menipis'),
               ),
-              _StatFilterBox(
+              _StatSummaryBox(
                 title: 'Habis',
                 value: '${inventory.outOfStockCount}',
                 color: Colors.red.shade700,
                 bgColor: Colors.red.shade50,
-                isSelected: _selectedStatus == 'Stok Habis',
-                onTap: () => setState(() => _selectedStatus = 'Stok Habis'),
               ),
             ];
 
@@ -326,7 +362,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                             controller: _searchController,
                             onChanged: (v) => setState(() => _searchQuery = v),
                             decoration: InputDecoration(
-                              hintText: 'Cari nama barang, SKU, atau lokasi...',
+                              hintText: 'Cari nama barang atau kode SKU...',
                               prefixIcon: const Icon(
                                 Icons.search,
                                 color: AppTheme.primaryGreen,
@@ -343,8 +379,34 @@ class _InventoryListPageState extends State<InventoryListPage> {
                             ),
                           ),
                           const SizedBox(height: 10),
-                          if (useStackedFilters) ...[
+                          if (useSingleColumnFilters) ...[
                             buildCategoryDropdown(),
+                            const SizedBox(height: 8),
+                            buildLocationDropdown(),
+                            const SizedBox(height: 8),
+                            buildStatusDropdown(),
+                            const SizedBox(height: 8),
+                            buildSortDropdown(),
+                          ] else if (useWideFilterRow)
+                            Row(
+                              children: [
+                                Expanded(child: buildCategoryDropdown()),
+                                const SizedBox(width: 8),
+                                Expanded(child: buildLocationDropdown()),
+                                const SizedBox(width: 8),
+                                Expanded(child: buildStatusDropdown()),
+                                const SizedBox(width: 8),
+                                Expanded(child: buildSortDropdown()),
+                              ],
+                            )
+                          else ...[
+                            Row(
+                              children: [
+                                Expanded(child: buildCategoryDropdown()),
+                                const SizedBox(width: 8),
+                                Expanded(child: buildLocationDropdown()),
+                              ],
+                            ),
                             const SizedBox(height: 8),
                             Row(
                               children: [
@@ -353,16 +415,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                                 Expanded(child: buildSortDropdown()),
                               ],
                             ),
-                          ] else
-                            Row(
-                              children: [
-                                Expanded(child: buildCategoryDropdown()),
-                                const SizedBox(width: 8),
-                                Expanded(child: buildStatusDropdown()),
-                                const SizedBox(width: 8),
-                                Expanded(child: buildSortDropdown()),
-                              ],
-                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -547,60 +600,52 @@ class _InventoryListPageState extends State<InventoryListPage> {
   }
 }
 
-class _StatFilterBox extends StatelessWidget {
-  const _StatFilterBox({
+class _StatSummaryBox extends StatelessWidget {
+  const _StatSummaryBox({
     required this.title,
     required this.value,
     required this.color,
     required this.bgColor,
-    required this.isSelected,
-    required this.onTap,
   });
 
   final String title;
   final String value;
   final Color color;
   final Color bgColor;
-  final bool isSelected;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? color : Colors.transparent,
-            width: 1.5,
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: color.withValues(alpha: 0.2),
+          width: 1,
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: color,
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+          ),
+        ],
       ),
     );
   }

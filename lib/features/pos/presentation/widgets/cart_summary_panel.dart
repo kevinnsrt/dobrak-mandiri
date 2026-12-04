@@ -33,6 +33,17 @@ class CartSummaryPanel extends StatelessWidget {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
+          final rawValue =
+              double.tryParse(controller.text.replaceAll('.', '').trim()) ?? 0;
+          String? liveError;
+          if (selectedType == DiscountType.percent && rawValue > 100) {
+            liveError = 'Persentase diskon tidak boleh melebihi 100%.';
+          } else if (selectedType == DiscountType.nominal &&
+              rawValue > pos.subtotalAfterItemDiscount) {
+            liveError =
+                'Nominal diskon tidak boleh melebihi subtotal (${CurrencyFormatter.formatRupiah(pos.subtotalAfterItemDiscount)}).';
+          }
+
           return AlertDialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
@@ -104,11 +115,14 @@ class CartSummaryPanel extends StatelessWidget {
                     TextField(
                       controller: controller,
                       keyboardType: TextInputType.number,
+                      onChanged: (_) => setDialogState(() {}),
                       decoration: InputDecoration(
                         labelText: selectedType == DiscountType.percent
                             ? 'Persentase Diskon (%)'
                             : 'Nominal Diskon (Rp)',
                         hintText: '0',
+                        errorText: liveError,
+                        errorMaxLines: 3,
                       ),
                     ),
                   ],
@@ -125,14 +139,8 @@ class CartSummaryPanel extends StatelessWidget {
               ),
               ElevatedButton(
                 onPressed: () {
-                  final raw = double.tryParse(
-                        controller.text.replaceAll('.', '').trim(),
-                      ) ??
-                      0;
-                  final clamped = selectedType == DiscountType.percent
-                      ? raw.clamp(0.0, 100.0)
-                      : raw.clamp(0.0, pos.subtotalAfterItemDiscount);
-                  pos.setGlobalDiscount(type: selectedType, value: clamped);
+                  if (liveError != null) return;
+                  pos.setGlobalDiscount(type: selectedType, value: rawValue);
                   Navigator.pop(dialogContext);
                 },
                 child: const Text('Terapkan'),

@@ -3,7 +3,7 @@ import 'package:dobrak_mandiri_app/core/utils/date_formatter.dart';
 import 'package:dobrak_mandiri_app/data/models/sales_report.dart';
 import 'package:flutter/material.dart';
 
-/// Pemilih tanggal terlokalisasi bahasa Indonesia untuk Harian, Mingguan (Senin-Minggu), & Bulanan.
+/// Pemilih tanggal terlokalisasi bahasa Indonesia untuk Mingguan (Senin-Minggu) & Bulanan.
 Future<DateTime?> pickReportDate(
   BuildContext context, {
   required ReportPeriod period,
@@ -36,6 +36,46 @@ Future<DateTime?> pickReportDate(
     fieldLabelText: 'Masukkan Tanggal',
     errorFormatText: 'Format tanggal tidak valid',
     errorInvalidText: 'Tanggal di luar rentang yang diperbolehkan',
+  );
+}
+
+/// Pemilih rentang tanggal kustom terlokalisasi bahasa Indonesia.
+Future<DateTimeRange?> pickCustomDateRange(
+  BuildContext context, {
+  required DateTimeRange initialRange,
+}) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final firstDate = DateTime(2020);
+
+  var start = DateTime(
+    initialRange.start.year,
+    initialRange.start.month,
+    initialRange.start.day,
+  );
+  var end = DateTime(
+    initialRange.end.year,
+    initialRange.end.month,
+    initialRange.end.day,
+  );
+  if (start.isBefore(firstDate)) start = firstDate;
+  if (end.isAfter(today)) end = today;
+  if (start.isAfter(end)) start = end;
+
+  return showDateRangePicker(
+    context: context,
+    firstDate: firstDate,
+    lastDate: today,
+    initialDateRange: DateTimeRange(start: start, end: end),
+    helpText: 'Pilih Rentang Tanggal',
+    cancelText: 'Batal',
+    confirmText: 'Terapkan',
+    saveText: 'Terapkan',
+    fieldStartLabelText: 'Tanggal Mulai',
+    fieldEndLabelText: 'Tanggal Akhir',
+    errorFormatText: 'Format tanggal tidak valid',
+    errorInvalidText: 'Tanggal di luar rentang yang diperbolehkan',
+    errorInvalidRangeText: 'Rentang tanggal tidak valid',
   );
 }
 
